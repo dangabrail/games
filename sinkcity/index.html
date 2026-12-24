@@ -1,0 +1,15 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"><title>Sink City</title><meta name="description" content="Explore six cities, grow your hole and compete in an endless arcade world."><link rel="stylesheet" href="style.css"></head><body>
+<main id="game">
+<canvas id="world" tabindex="0" aria-label="Sink City game world"></canvas>
+<header class="top">
+<div class="brand panel"><div class="logo"><span></span></div><div><b>SINK CITY</b><small>ENDLESS WORLD</small></div></div>
+<div class="progress panel"><div class="progress-top"><div><span class="eyebrow">LEVEL</span> <strong id="level">1</strong></div><div class="score"><span class="eyebrow">SCORE</span> <strong id="score">0</strong></div></div><div class="meter"><div id="bar"></div></div><div class="progress-bottom"><span id="next">30 points to Level 2</span><span id="percent">0%</span></div></div>
+<div class="actions"><button id="sound" aria-label="Toggle sound" title="Toggle sound">Sound: On</button><button id="pause">Pause</button><button id="share">Share</button></div>
+</header>
+<aside class="leader panel"><div class="leader-header"><b>LEADERBOARD</b><span>Rivals</span></div><div id="ranks"></div></aside>
+<div class="location panel"><span class="eyebrow">CURRENT DISTRICT</span><b id="location">Harborview</b><small>6 connected cities</small></div>
+<div id="toast" role="status"></div>
+<div class="minimap panel"><canvas id="map" width="220" height="153" aria-label="Map of six cities"></canvas><div><span>WORLD MAP</span><span>6 CITIES</span></div></div>
+<div class="hint panel"><b>Move</b> <kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd><span>or WASD / drag</span></div>
+<div id="overlay"><section class="menu"><div class="menu-logo"><span></span></div><p class="mode">ENDLESS EXPLORATION</p><h1 id="heading">Sink City</h1><p id="description">Swallow everything, grow larger, and explore six connected cities.</p><button class="primary" id="play">Play game</button><p class="help">Arrow keys, WASD, or drag to move.</p><button class="secondary" id="newgame" hidden>Start a new game</button></section></div>
+</main><script src="game.js"></script></body></html>
