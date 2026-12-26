@@ -2,7 +2,7 @@
 <main id="game">
 <canvas id="world" tabindex="0" aria-label="Sink City game world"></canvas>
 <header class="top">
-<div class="brand panel"><div class="logo"><span></span></div><div><b>SINK CITY</b><small>ENDLESS WORLD</small></div></div>
+<div class="brand panel"><div class="logo"><span></span></div><div><b>SINK CITY</b><small>ENDLESS WORLD</small><small>Version <span id="version">0.1.1</span></small></div></div>
 <div class="progress panel"><div class="progress-top"><div><span class="eyebrow">LEVEL</span> <strong id="level">1</strong></div><div class="score"><span class="eyebrow">SCORE</span> <strong id="score">0</strong></div></div><div class="meter"><div id="bar"></div></div><div class="progress-bottom"><span id="next">30 points to Level 2</span><span id="percent">0%</span></div></div>
 <div class="actions"><button id="sound" aria-label="Toggle sound" title="Toggle sound">Sound: On</button><button id="pause">Pause</button><button id="share">Share</button></div>
 </header>
@@ -12,4 +12,4 @@
 <div class="minimap panel"><canvas id="map" width="220" height="153" aria-label="Map of six cities"></canvas><div><span>WORLD MAP</span><span>6 CITIES</span></div></div>
 <div class="hint panel"><b>Move</b> <kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd><span>or WASD / drag</span></div>
 <div id="overlay"><section class="menu"><div class="menu-logo"><span></span></div><p class="mode">ENDLESS EXPLORATION</p><h1 id="heading">Sink City</h1><p id="description">Swallow everything, grow larger, and explore six connected cities.</p><button class="primary" id="play">Play game</button><p class="help">Arrow keys, WASD, or drag to move.</p><button class="secondary" id="newgame" hidden>Start a new game</button></section></div>
-</main><script src="game.js?v=5"></script></body></html>
+</main><script src="game.js?v=5"></script><script>fetch('../VERSION?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.text();}).then(function(v){v=v.trim();if(v)document.getElementById('version').textContent=v;}).catch(function(){});</script></body></html>

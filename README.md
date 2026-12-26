@@ -18,6 +18,12 @@ Repo: `dangabrail/games` (public, so Pages is free; `tekanaid-user` is a collabo
    - Type `CNAME`, Name `daniel`, Target `dangabrail.github.io`, **Proxy status: DNS only (grey cloud, proxy OFF)**. (Proxied records break GitHub Pages' certificate.)
 4. In repo Settings → Pages → Custom domain, confirm `daniel.gabrails.com` shows **DNS check successful** and **Enforce HTTPS** is on. Certificate issuance can take a few minutes after DNS resolves.
 
+## Versioning
+
+The root `VERSION` file (semantic version, currently `0.1.1`) is the single source of truth. The landing page and both games fetch it and display it, so the live site always tells you which version is deployed — if the displayed version matches `VERSION` on `main`, the latest push is live.
+
+**Bump `VERSION` on every push to `main`:** patch (`0.1.1` → `0.1.2`) for fixes/small changes, minor (`0.1.1` → `0.2.0`) for new features/games, major (`0.1.1` → `1.0.0`) for a first stable release or breaking changes.
+
 ## Adding a game
 
 Create a folder (`newgame/index.html`, `style.css`, `game.js`), then add a card to the root `index.html`. Push to `main` and it's live — no other config.

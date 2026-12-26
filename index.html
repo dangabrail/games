@@ -18,6 +18,7 @@
   a.card h2 { margin: 0 0 .5rem; font-size: 1.3rem; }
   a.card p { margin: 0; color: #aab3c5; line-height: 1.5; }
   a.card .play { display: inline-block; margin-top: 1rem; font-weight: 600; color: #7fa8ff; }
+  footer { margin-top: 2.5rem; color: #aab3c5; font-size: .9rem; }
 </style>
 </head>
 <body>
@@ -36,6 +37,13 @@
       <span class="play">Play &rsaquo;</span>
     </a>
   </div>
+  <footer>Version <span id="version">0.1.1</span></footer>
 </main>
+<script>
+fetch('VERSION?t=' + Date.now(), { cache: 'no-store' })
+  .then(function (r) { return r.text(); })
+  .then(function (v) { v = v.trim(); if (v) document.getElementById('version').textContent = v; })
+  .catch(function () {});
+</script>
 </body>
 </html>
