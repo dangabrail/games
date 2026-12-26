@@ -22,7 +22,7 @@ Repo: `dangabrail/games` (public, so Pages is free; `tekanaid-user` is a collabo
 
 The root `VERSION` file (semantic version, currently `0.1.1`) is the single source of truth. The landing page and both games fetch it and display it, so the live site always tells you which version is deployed — if the displayed version matches `VERSION` on `main`, the latest push is live.
 
-**Bump `VERSION` on every push to `main`:** patch (`0.1.1` → `0.1.2`) for fixes/small changes, minor (`0.1.1` → `0.2.0`) for new features/games, major (`0.1.1` → `1.0.0`) for a first stable release or breaking changes.
+**Bump `VERSION` on every push to `main`:** patch (`0.1.1` → `0.1.2`) for fixes/small changes, minor (`0.1.1` → `0.2.0`) for new features/games, major (`0.1.1` → `1.0.0`) for a first stable release or breaking changes. In OpenCode, run `.opencode/skills/daniel-games-version-bump/scripts/bump-version.sh patch|minor|major` — the `daniel-games-version-bump` skill (`.opencode/skills/daniel-games-version-bump/SKILL.md`) loads automatically for changes/commits in this repo and enforces the bump in the same commit.
 
 ## Adding a game
 
