@@ -14,15 +14,15 @@
 <canvas id="city" width="920" height="550" tabindex="0" aria-label="Extreme City Driving game"></canvas>
 <div id="status" role="status">Choose a mission or explore the city.</div>
 <div class="controls">
-<button data-key="ArrowLeft">← Turn left</button><button data-key="ArrowUp">↑ Drive</button><button data-key="ArrowDown">↓ Reverse</button><button data-key="ArrowRight">→ Turn right</button><button class="fire" data-key=" ">Space: fire</button><button data-key="e">E: shield</button><button id="recover">R: recover</button>
+<button data-key="ArrowLeft">← Turn left</button><button data-key="ArrowUp">↑ Drive</button><button data-key="ArrowDown">↓ Reverse</button><button data-key="ArrowRight">→ Turn right</button><button class="fire" data-key=" ">Space: fire</button><button data-key="f" class="fire">F: fire guns</button><button data-key="e">Enter: shield</button><button id="bomb">Space: bomb</button><button id="cockpit">A/Shift: cockpit</button><button id="mapbtn">M: map</button><button id="recover">R: recover</button>
 </div>
 <div class="panels">
 <section><h2>Missions</h2><div id="missions" class="buttons"></div></section>
 <section><h2 id="garage-title">Car dealership</h2><div id="dealer" class="buttons"></div></section>
 <section><h2>Upgrades</h2><div id="upgrades" class="buttons"></div></section>
 </div>
-<footer><p>Arrow keys to move and turn · Space to fire · E for shield · R to recover · J to switch jet mode · B for ships · C for cars.</p><button id="restart">Restart game</button></footer>
+<footer><p>Arrow keys to move and turn · Space/F to fire guns (works anytime — no chase needed) · Enter for shield (5s) · Space to drop a bomb in jets (every 5s) · A or Shift cockpit/top view · W/S throttle/brake · R to recover · J to switch jet mode · B for ships · C for cars.</p><button id="restart">Restart game</button></footer>
 </main>
-<script src="game.js"></script>
+<script src="game.js?v=23"></script>
 </body>
 </html>
