@@ -170,7 +170,7 @@ function update(s,dt){
  p.a+=p._steer*.085*dt*turnFac*(p.v<-.1?-1:1)*(1-.17*speedFac);
  const driftTarget=(mode==='car'&&Math.abs(p.v)>2)?clamp(steer*.20*speedFac,-.20,.20):0;
  p.drift=(p.drift||0)+(driftTarget-(p.drift||0))*Math.min(1,dt*.18);
- if(now<s.crashUntil)p.v=0;else if((mode==='jet'?keys.w:keys.ArrowUp)&&s.fuel>0)p.v=Math.min(max,p.v+.30*dt*(p.v>0?1-.72*speedFac:1));else if(keys.ArrowDown&&s.fuel>0)p.v=Math.max(mode==='jet'?0:-max*.55,p.v-(p.v>0?.50:.20)*dt);else p.v*=Math.pow(.97,dt);
+ if(now<s.crashUntil)p.v=0;else if((mode==='jet'?keys.w:keys.ArrowUp)&&s.fuel>0)p.v=Math.min(max,p.v+.30*dt*(p.v>0?1-.72*speedFac:1));else if(keys.ArrowDown&&mode!=='jet'&&s.fuel>0)p.v=Math.max(-max*.55,p.v-(p.v>0?.50:.20)*dt);else p.v*=Math.pow(.97,dt);
  if(Math.abs(p.v)<.03)p.v=0;
  let nx=p.x+Math.cos(p.a)*p.v*dt,ny=p.y+Math.sin(p.a)*p.v*dt,driving=Math.abs(p.v)>.05;
  if(mode==='car'){if(nx<19)nx+=(W-38);else if(nx>W-19)nx-=(W-38);if(ny<19)ny+=(H-38);else if(ny>H-19)ny-=(H-38)}
@@ -939,7 +939,7 @@ function draw(s){
  let shieldText=shieldUpgrade<1?'Shield locked ($1,000)':s.time<s.shieldUntil?'Shield '+Math.ceil((s.shieldUntil-s.time)/1000)+'s':s.time<s.shieldReady?'Recharge '+Math.ceil((s.shieldReady-s.time)/1000)+'s':'Shield ready';
  document.querySelector('[data-key=" "]').textContent=mode==='jet'?'Space: drop bomb':'Space: fire';
  if(cockpit)drawCockpit(s);$('cockpit').textContent=cockpit?'Cockpit: on (A/Shift)':'A/Shift: cockpit';
- $('bomb').textContent=mode==='jet'?(s.bombReady&&s.time<s.bombReady?'Bomb '+Math.ceil((s.bombReady-s.time)/1000)+'s':'BOMB READY (SPACE)'):'Bomb (jet only)';
+ $('towBtn').style.display=states[mode].fuel<=0?'':'none';$('bomb').textContent=mode==='jet'?(s.bombReady&&s.time<s.bombReady?'Bomb '+Math.ceil((s.bombReady-s.time)/1000)+'s':'BOMB READY (SPACE)'):'Bomb (jet only)';
  $('hud').textContent='Cash: '+money(s.cash)+'   |   Wanted: '+s.level+'/10   |   Enemies: '+s.enemies.length+'   |   Health: '+p.h+'/2   |   '+((mode==='car')?'Crashes: '+p.damage+'/'+(5+shieldUpgrade)+'   |   ':'')+(mode==='jet'?'Bomb: '+(s.bombReady&&s.time<s.bombReady?Math.ceil((s.bombReady-s.time)/1000)+'s':'READY (SPACE)')+'   |   ':'')+('Fuel: '+Math.max(0,Math.ceil(s.fuel/1000))+'s'+(s.fuel<=0?' OUT OF FUEL!':s.fuel<=30000?' LOW!':'')+'   |   ')+shieldText;
  $('status').textContent=s.msg;
 }
@@ -953,7 +953,7 @@ window.addEventListener('keyup',e=>{let k=e.key.length===1?e.key.toLowerCase():e
 window.addEventListener('blur',()=>{keys={};mouseFire=false;shiftFired=false;prevShiftDown=false;siren(false)});
 document.querySelectorAll('[data-key]').forEach(b=>{b.addEventListener('pointerdown',e=>{e.preventDefault();try{b.setPointerCapture(e.pointerId)}catch(_e){}let k=b.dataset.key;if(k==='e')shield();else if(k===' '&&mode==='jet')dropBomb();else if(k==='f')keys[' ']=true;else keys[k]=true;b.classList.add('pressed')});const release=()=>{keys[b.dataset.key]=false;if(b.dataset.key==='f')keys[' ']=false;b.classList.remove('pressed')};b.addEventListener('pointerup',release);b.addEventListener('pointercancel',release)});
 document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>setMode(b.dataset.mode));
-$('recover').onclick=()=>recover();$('bomb').onclick=()=>dropBomb();$('cockpit').onclick=()=>{cockpit=!cockpit;c.focus()};$('mapbtn').onclick=()=>{if(cockpit)bigMap=!bigMap;c.focus()};$('restart').onclick=()=>{if(confirm('Restart all three game modes and reset your progress?'))reset()};c.addEventListener('pointerdown',()=>{c.focus();unlockEngine();mouseFire=true});c.addEventListener('pointerup',()=>{mouseFire=false});c.addEventListener('pointercancel',()=>{mouseFire=false});c.addEventListener('pointerleave',()=>{mouseFire=false});
+$('recover').onclick=()=>recover();$('bomb').onclick=()=>dropBomb();$('cockpit').onclick=()=>{cockpit=!cockpit;c.focus()};$('mapbtn').onclick=()=>{if(cockpit)bigMap=!bigMap;c.focus()};$('towBtn').onclick=()=>{if(states[mode].fuel<=0)callTow(states[mode])};$('restart').onclick=()=>{if(confirm('Restart all three game modes and reset your progress?'))reset()};c.addEventListener('pointerdown',()=>{c.focus();unlockEngine();mouseFire=true});c.addEventListener('pointerup',()=>{mouseFire=false});c.addEventListener('pointercancel',()=>{mouseFire=false});c.addEventListener('pointerleave',()=>{mouseFire=false});
 document.querySelectorAll('[data-traffic]').forEach(b=>b.onclick=()=>{trafficLevel=+b.dataset.traffic;document.querySelectorAll('[data-traffic]').forEach(x=>x.classList.toggle('active',x===b))});
 document.querySelectorAll('[data-startmode]').forEach(b=>b.onclick=()=>{startMode=b.dataset.startmode;document.querySelectorAll('[data-startmode]').forEach(x=>x.classList.toggle('active',x===b))});
 $('trafficStart').onclick=()=>{$('trafficMenu').style.display='none';gameStarted=true;for(const mk of Object.keys(states)){states[mk].traffic=[];buildTraffic(states[mk],mk);applyTrafficDensity(states[mk])}if(startMode&&startMode!==mode)setMode(startMode);c.focus()};
