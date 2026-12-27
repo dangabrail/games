@@ -21,7 +21,7 @@ const jobs={car:[['Food delivery',150],['Airport pickup',250],['Package delivery
 let mode='car',owned=[true,false,false,false,false],selected=0,gunUpgrade=0,shieldUpgrade=0,states={},keys={},clock=0,prev=0,muted=false,sirening=false,overlap=0,hubAirport=false,hubDock=false,hubIsland=false,dayDarkC=0,cockpit=false,bigMap=false,shiftFired=false,prevShiftDown=false,mouseFire=false,shieldKeyFired=false,trafficLevel=2,gameStarted=false,startMode='car',engCtx=null,engCore=null,engGain=null,engFilter=null;
 const blocks=[];
 for(let i=0;i<12;i++)for(let j=0;j<10;j++)blocks.push({x:i*S+78,y:j*S+78,w:84,h:84,type:(i*7+j*3)%8});
-const cityDefs=[{islands:[{x:900,y:420,rx:225,ry:160},{x:2200,y:1750,rx:260,ry:180},{x:410,y:1950,rx:200,ry:155}],airport:{x:1440,y:1200,hw:260,hh:35},dock:{x:1440,y:2320},stations:[{x:532,y:532},{x:2452,y:1972}],lake:{x:960,y:1200,rx:190,ry:140}},{islands:[{x:650,y:650,rx:240,ry:170},{x:2300,y:800,rx:210,ry:150},{x:1500,y:1900,rx:280,ry:170}],airport:{x:2150,y:480,hw:260,hh:35},dock:{x:700,y:2320},stations:[{x:772,y:2212},{x:2212,y:772}],lake:{x:700,y:1300,rx:210,ry:150}}];
+const cityDefs=[{islands:[{x:900,y:420,rx:225,ry:160},{x:2200,y:1750,rx:260,ry:180},{x:410,y:1950,rx:200,ry:155}],airport:{x:1440,y:1200,hw:260,hh:35},dock:{x:1440,y:2320},stations:[{x:532,y:532},{x:2452,y:1972}],boatStations:[{x:900,y:640},{x:1700,y:2100}],lake:{x:960,y:1200,rx:190,ry:140}},{islands:[{x:650,y:650,rx:240,ry:170},{x:2300,y:800,rx:210,ry:150},{x:1500,y:1900,rx:280,ry:170}],airport:{x:2150,y:480,hw:260,hh:35},dock:{x:700,y:2320},stations:[{x:772,y:2212},{x:2212,y:772}],boatStations:[{x:650,y:880},{x:2050,y:1850}],lake:{x:700,y:1300,rx:210,ry:150}}];
 let islands=[{x:900,y:420,rx:225,ry:160},{x:2200,y:1750,rx:260,ry:180},{x:410,y:1950,rx:200,ry:155}];
 let airport={x:1440,y:1200,hw:260,hh:35};
 const onAirport=(x,y)=>Math.abs(x-airport.x)<=airport.hw*.92&&Math.abs(y-airport.y)<=airport.hh;
@@ -29,6 +29,7 @@ let dock={x:1440,y:2320};
 const onDock=(x,y)=>Math.abs(x-dock.x)<=34&&y>=dock.y-95&&y<=dock.y+55;
 let plane={x:1290,y:1200},plane2={x:1590,y:1200},lake={x:960,y:1200,rx:190,ry:140};
 let stations=[{x:532,y:532},{x:2452,y:1972}];
+let boatStations=[{x:900,y:640},{x:1700,y:2100}];
 const inLakeBlock=b=>{const cx=b.x+b.w/2,cy=b.y+b.h/2;return ((cx-lake.x)/(lake.rx*1.25))**2+((cy-lake.y)/(lake.ry*1.25))**2<1};
 const land=(x,y,margin=0)=>islands.some(i=>((x-i.x)/(i.rx+margin))**2+((y-i.y)/(i.ry+margin))**2<1);
 const player=()=>states[mode].p;
@@ -40,7 +41,7 @@ function loadCity(idx){
  if(states.car)citySaved[cityIdx]={states};
  cityIdx=idx;
  const def=cityDefs[idx];
- islands=def.islands.map(i=>({...i}));airport={...def.airport};dock={...def.dock};lake={...def.lake};stations=def.stations.map(s2=>({...s2}));
+ islands=def.islands.map(i=>({...i}));airport={...def.airport};dock={...def.dock};lake={...def.lake};stations=def.stations.map(s2=>({...s2}));boatStations=def.boatStations.map(s2=>({...s2}));
  plane={x:airport.x-150,y:airport.y};plane2={x:airport.x+150,y:airport.y};
  blocks.length=0;
  for(let i=0;i<12;i++)for(let j=0;j<10;j++)blocks.push({x:i*S+78,y:j*S+78,w:84,h:84,type:idx===1?(i*3+j*7+2)%8:(i*7+j*3)%8});
@@ -131,7 +132,7 @@ function dropBomb(){const s=states[mode];if(mode!=='jet'){s.msg='Bombs only from
 function callTow(s){
  const p=s.p;s.cash-=500;
  if(mode==='jet'){p.x=airport.x;p.y=airport.y;p.a=0;p.v=cars[selected].speed*1.65*.7;s.everThrottled=false;s.stallT=0;hubAirport=true;s.msg='Emergency tow brought you back to the airport (-$500). Tank full!'}
- else if(mode==='ship'){p.x=dock.x;p.y=dock.y+30;p.a=-Math.PI/2;p.v=0;s.msg='Tow boat brought you to the dock (-$500). Tank full!'}
+ else if(mode==='ship'){let best2=dock,bd2=1e18;for(let stn of [...boatStations,dock]){const dd=Math.hypot(p.x-stn.x,p.y-stn.y);if(dd<bd2){bd2=dd;best2=stn}}p.x=best2.x;p.y=best2.y;p.a=0;p.v=0;s.msg='Tow boat brought you to the '+(best2===dock?'dock':'boat gas station')+' (-$500). Tank full!'}
  else{let best=stations[0],bd=1e18;for(let stn of stations){const dd=Math.hypot(p.x-stn.x,p.y-stn.y);if(dd<bd){bd=dd;best=stn}}p.x=best.x;p.y=best.y;p.a=0;p.v=0;s.msg='Tow truck took you to the gas station (-$500). Tank full!'}
  s.fuel=90000;s.lowWarned=false;s.towT=0;s.immune=s.time+2000;s.crashUntil=s.time+300;
  refresh();
@@ -226,9 +227,9 @@ function update(s,dt){
  if(enterDock&&mode==='jet'){setMode('ship');let bp=states.ship.p;bp.x=dock.x;bp.y=dock.y-40;bp.a=0;bp.v=1.5;states.ship.crashUntil=states.ship.time+400;states.ship.immune=states.ship.time+1200;states.ship.msg='Jet landed at the dock — you boarded the boat!';return}
  if(enterDock&&(mode==='car')){setMode('ship');let bp=states.ship.p;bp.x=dock.x;bp.y=dock.y-40;bp.a=0;bp.v=1.5;states.ship.crashUntil=states.ship.time+400;states.ship.immune=states.ship.time+1200;states.ship.msg='You boarded the boat at the dock!';return}
  {
-   const fuelZones=mode==='ship'?[dock]:mode==='jet'?[]:stations;
+   const fuelZones=mode==='ship'?[...boatStations,dock]:mode==='jet'?[]:stations;
    const fuelName=mode==='ship'?'the dock':mode==='jet'?'the airport':'a gas station';
-   if(s.fuel>0){s.fuel-=dt*16.67;if(s.fuel<=0){s.fuel=0;s.towT=30000;s.msg='Out of fuel! Head to '+fuelName+' — or press T for a $500 tow!'}else if(s.fuel<=30000&&!s.lowWarned){s.lowWarned=true;s.msg='Low fuel! Head to '+fuelName+'!'}}
+   if(s.fuel>0){if(Math.abs(p.v)>.25)s.fuel-=dt*16.67;if(s.fuel<=0){s.fuel=0;s.towT=30000;s.msg='Out of fuel! Head to '+fuelName+' — or press T for a $500 tow!'}else if(s.fuel<=30000&&!s.lowWarned){s.lowWarned=true;s.msg='Low fuel! Head to '+fuelName+'!'}}
    else{let atStn=false;for(let stn of fuelZones)if(Math.hypot(p.x-stn.x,p.y-stn.y)<(mode==='ship'?95:80))atStn=true;if(atStn){s.towT=30000;s.fuel=Math.min(90000,s.fuel+30*dt*16.67);if(s.fuel>=90000){s.lowWarned=false;s.towT=0;s.refueling=false;s.msg='Refueled at '+fuelName+'!'}else{if(!s.refueling){s.refueling=true;s.msg='Refueling...'}s.msg='Refueling...'}}else{s.refueling=false}}
    if(s.fuel<90000&&s.fuel>0){let atStn2=false;for(let stn of fuelZones)if(Math.hypot(p.x-stn.x,p.y-stn.y)<(mode==='ship'?95:80))atStn2=true;if(atStn2){s.fuel=Math.min(90000,s.fuel+30*dt*16.67);if(s.fuel>=90000){s.lowWarned=false;s.refueling=false;s.msg='Refueled at '+fuelName+'!'}else{if(!s.refueling){s.refueling=true;s.msg='Refueling...'}s.msg='Refueling...'}}else s.refueling=false}
    }
@@ -387,6 +388,15 @@ function drawSea(cx,cy){let grad=g.createLinearGradient(cx,cy,cx+c.width,cy+c.he
  for(let i of islands){g.fillStyle='#92d5cc';g.beginPath();g.ellipse(i.x,i.y,i.rx+14,i.ry+14,0,0,TAU);g.fill();g.fillStyle='#dfc99d';g.beginPath();g.ellipse(i.x,i.y,i.rx,i.ry,0,0,TAU);g.fill();g.fillStyle='#77975f';g.beginPath();g.ellipse(i.x,i.y,i.rx-21,i.ry-21,0,0,TAU);g.fill();
  for(let k=0;k<12;k++){let a=k*2.4,x=i.x+Math.cos(a)*i.rx*.6,y=i.y+Math.sin(a)*i.ry*.6;circle(x+4,y+4,12,'#0003');circle(x,y,10,'#486d40');circle(x-3,y-3,6,'#83a66b')}
  g.fillStyle='#8d9692';g.fillRect(i.x-35,i.y-32,70,64);g.strokeStyle='#626d66';g.strokeRect(i.x-35,i.y-32,70,64);g.font='bold 15px Arial';g.textAlign='center';g.fillStyle='#263a31';g.fillText('ISLAND',i.x,i.y+62);g.textAlign='left'}drawCarrier();
+ for(let stn of boatStations){
+  g.fillStyle='rgba(0,0,0,.25)';g.fillRect(stn.x-46,stn.y-26,92,56);
+  g.fillStyle='#eef2f5';g.fillRect(stn.x-48,stn.y-30,96,56);
+  g.fillStyle='#c73e36';g.fillRect(stn.x-48,stn.y-30,96,12);
+  g.fillStyle='#fff';g.font='bold 12px Arial';g.textAlign='center';g.fillText('GAS',stn.x,stn.y-19);
+  for(let px6 of[-26,0,26]){g.fillStyle='#39424a';g.fillRect(stn.x+px6-5,stn.y-4,10,20);g.fillStyle='#c73e36';g.fillRect(stn.x+px6-5,stn.y-4,10,5)}
+  g.strokeStyle='#8a6a4b';g.lineWidth=3;g.beginPath();g.moveTo(stn.x-48,stn.y+26);g.lineTo(stn.x-64,stn.y+40);g.moveTo(stn.x+48,stn.y+26);g.lineTo(stn.x+64,stn.y+40);g.stroke();
+  g.textAlign='left';
+ }
 }
 function vehicle(o,color,type=-1,model=0,isPlayer=false,s=null,rot=0){
  g.save();g.translate(o.x,o.y);g.rotate(o.a+rot);
@@ -714,7 +724,18 @@ function drawPerspective(s){
    const dd=pedBox(isl.x,isl.y,0,35,32,16,'#8d9692','#626d66',2);if(dd)items.push({d:dd,fn:()=>{}});
    for(let k=0;k<7;k++){const aa=k*2.4;tree(isl.x+Math.cos(aa)*isl.rx*.55,isl.y+Math.sin(aa)*isl.ry*.55)}
   }
-  rectGround(airport.x,airport.y,0,180,34,'#5a666e',2);
+  for(let stn of boatStations){
+    const sq=proj(stn.x,stn.y,0);if(!sq||sq.f>1600)continue;
+    const dPlat=pedBox(stn.x,stn.y,0,48,28,5,'#d8dee2','#8a99a3',0);
+    const dCan2=pedBox(stn.x,stn.y,0,42,24,3,'#eef2f5','#c73e36',16);
+    items.push({d:sq.f,fn:()=>{
+     g.strokeStyle='#39424a';g.lineWidth=clamp(sq.sc*.8,.7,4);
+     for(let [px4,py4] of [[-36,-20],[36,-20],[36,20],[-36,20]]){const b1=proj(stn.x+px4,stn.y+py4,5),b2=proj(stn.x+px4,stn.y+py4,16);if(b1&&b2){g.beginPath();g.moveTo(b1.sx,b1.sy);g.lineTo(b2.sx,b2.sy);g.stroke()}}
+     for(let px5 of[-24,0,24]){const pq=proj(stn.x+px5,stn.y,5);if(pq){g.fillStyle='#c73e36';g.fillRect(pq.sx-clamp(3*pq.sc,1.5,10),pq.sy-clamp(10*pq.sc,3,26),clamp(6*pq.sc,3,20),clamp(10*pq.sc,3,26))}}
+    }});
+    if(dCan2>0)items.push({d:dCan2,fn:()=>{}});
+   }
+   rectGround(airport.x,airport.y,0,180,34,'#5a666e',2);
   rectGround(dock.x,dock.y-10,Math.PI/2,95,25,'#8a6a4b',2);
  }else{
   for(let ai=0;ai<13;ai++){const X=ai*S;for(let ys=0;ys<H;ys+=120){const mx3=X,my3=ys+60;const q=proj(mx3,my3,0);if(!q||q.f>2400||Math.abs(q.l)>2800)continue;quadGround([[X-48,ys],[X+48,ys],[X+48,ys+120],[X-48,ys+120]],'#42484d',.5);if(q.f<1200){quadGround([[X-3,ys+12],[X+3,ys+12],[X+3,ys+58],[X-3,ys+58]],'#d4bd76',1);quadGround([[X-46,ys],[X-44,ys],[X-44,ys+120],[X-46,ys+120]],'#ddd8c4',1);quadGround([[X+44,ys],[X+46,ys],[X+46,ys+120],[X+44,ys+120]],'#ddd8c4',1);if(ys%240===0)for(let kx=-40;kx<=40;kx+=16)quadGround([[X+kx,ys+52],[X+kx+7,ys+52],[X+kx+7,ys+64],[X+kx,ys+64]],'#eef0e6',1.2);if(ys%240===120)for(let kx=-40;kx<=40;kx+=16)quadGround([[X+kx,ys+56],[X+kx+7,ys+56],[X+kx+7,ys+68],[X+kx,ys+68]],'#eef0e6',1.2)}}}
@@ -908,7 +929,7 @@ function draw(s){
  const mw=bigMap&&cockpit?760:cockpit?242:135,mh=bigMap&&cockpit?460:cockpit?200:112,mx=bigMap&&cockpit?(c.width-mw)/2:c.width-mw-10,my=bigMap&&cockpit?36:10;rect(mx,my,mw,mh,5,'#101c26f2');g.fillStyle=mode==='ship'?'#143f6b':'#24382c';g.fillRect(mx,my,mw,mh);g.strokeStyle='#71808b';g.lineWidth=1.2;
  if(mode!=='ship'){for(let b of blocks){g.fillStyle=inLakeBlock(b)?'#2b7fa3':b.destroyed?'#575048':b.type===7?'#4a7a52':'#3d5a44';g.fillRect(mx+b.x/W*mw,my+b.y/H*mh,Math.max(1.5,b.w/W*mw),Math.max(1.5,b.h/H*mh))}for(let i=0;i<=12;i++){g.beginPath();g.moveTo(mx+i*mw/12,my);g.lineTo(mx+i*mw/12,my+mh);g.stroke()}for(let i=0;i<=10;i++){g.beginPath();g.moveTo(mx,my+i*mh/10);g.lineTo(mx+mw,my+i*mh/10);g.stroke()}}else islands.forEach(i=>{g.fillStyle='#a8b986';g.beginPath();g.ellipse(mx+i.x/W*mw,my+i.y/H*mh,i.rx/W*mw,i.ry/H*mh,0,0,TAU);g.fill()});
  if(mode==='jet'){g.strokeStyle='#fff';g.lineWidth=1.6;g.strokeRect(mx+(airport.x-airport.hw)/W*mw,my+(airport.y-airport.hh)/H*mh,airport.hw*2/W*mw,Math.max(2,airport.hh*2/H*mh))}
- if(mode==='car'){g.fillStyle='#d9a45b';g.fillRect(mx+dock.x/W*mw-Math.max(3,Math.min(9,mw/34))/2,my+dock.y/H*mh-Math.max(3,Math.min(9,mw/34))/2,Math.max(3,Math.min(9,mw/34)),Math.max(3,Math.min(9,mw/34)));circle(mx+plane.x/W*mw,my+plane.y/H*mh,Math.max(2,Math.min(6,mw/54)),'#fff');circle(mx+plane2.x/W*mw,my+plane2.y/H*mh,Math.max(2,Math.min(6,mw/54)),'#fff');for(let stn of stations){g.fillStyle='#ffd23d';const gs3=Math.max(3,Math.min(8,mw/34));g.fillRect(mx+stn.x/W*mw-gs3/2,my+stn.y/H*mh-gs3/2,gs3,gs3)}}
+ if(mode==='car'){g.fillStyle='#d9a45b';g.fillRect(mx+dock.x/W*mw-Math.max(3,Math.min(9,mw/34))/2,my+dock.y/H*mh-Math.max(3,Math.min(9,mw/34))/2,Math.max(3,Math.min(9,mw/34)),Math.max(3,Math.min(9,mw/34)));circle(mx+plane.x/W*mw,my+plane.y/H*mh,Math.max(2,Math.min(6,mw/54)),'#fff');circle(mx+plane2.x/W*mw,my+plane2.y/H*mh,Math.max(2,Math.min(6,mw/54)),'#fff');for(let stn of stations){g.fillStyle='#ffd23d';const gs3=Math.max(3,Math.min(8,mw/34));g.fillRect(mx+stn.x/W*mw-gs3/2,my+stn.y/H*mh-gs3/2,gs3,gs3)}if(mode==='ship')for(let stn of boatStations){g.fillStyle='#ffd23d';const gs4=Math.max(3,Math.min(8,mw/34));g.fillRect(mx+stn.x/W*mw-gs4/2,my+stn.y/H*mh-gs4/2,gs4,gs4)}}
  if(mode==='jet'){g.fillStyle='#d9a45b';g.fillRect(mx+dock.x/W*mw-Math.max(3,Math.min(9,mw/34))/2,my+dock.y/H*mh-Math.max(3,Math.min(9,mw/34))/2,Math.max(3,Math.min(9,mw/34)),Math.max(3,Math.min(9,mw/34)))}
  if(mode==='ship'){g.strokeStyle='#fff';g.lineWidth=1.6;g.strokeRect(mx+(airport.x-170)/W*mw,my+(airport.y-35)/H*mh,340/W*mw,Math.max(2,70/H*mh))}
   islands.forEach(i=>{g.fillStyle='#c9b183';g.beginPath();g.ellipse(mx+i.x/W*mw,my+i.y/H*mh,Math.max(3,i.rx/W*mw),Math.max(2,i.ry/H*mh),0,0,TAU);g.fill()});
