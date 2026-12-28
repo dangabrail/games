@@ -11,8 +11,8 @@ const cars=[
 {name:'Hypercar',jet:'Thunder jet',ship:'Battlecruiser',price:4000,speed:8.6,kph:310,color:'#9174d0',damage:4,rate:12,guns:6}
 ];
 const waves=[[3,0,0],[6,0,0],[0,5,0],[8,0,0],[0,7,0],[10,0,0],[0,10,0],[12,5,0],[10,10,0],[0,10,10]];
-const jobs2={car:[['Beach delivery',170],['Marina pickup',270],['Island courier',370]],jet:[['Coastal patrol',170],['Harbor transfer',270],['Island supply flight',370]],ship:[['Marina patrol',170],['Ferry cargo',270],['Harbor escort',370]]};
-const cityNames=['Downtown City','Harbor City'];
+const jobs2={car:[['Beach delivery',170],['Marina pickup',270],['Island courier',370]],jet:[['Coastal patrol',170],['Dishen transfer',270],['Island supply flight',370]],ship:[['Marina patrol',170],['Ferry cargo',270],['Dishen escort',370]]};
+const cityNames=['Downtown City','Dishen'];
 let cityIdx=0;
 const citySaved=[null,null];
 const pal1=['#bca98e','#9eb2ba','#b69d8e','#d0c3a8','#a2a8aa','#a7b1a0','#b0a4b5'],pal2=['#d8c3a5','#a8c8c0','#c9b8d8','#b5d0e8','#e0d0b0','#a8b8c8','#d8b8a8'];
@@ -357,6 +357,7 @@ function drawAirportRunway(){
   const wsa=Math.sin(clock/900)*.7,wax=ax+airport.hw+46,way=ay-airport.hh-24;
   g.strokeStyle='#39424a';g.lineWidth=3;g.beginPath();g.moveTo(wax,way);g.lineTo(wax,way-26);g.stroke();
   g.fillStyle='#ff8c3b';g.beginPath();g.moveTo(wax,way-26);g.lineTo(wax+Math.cos(wsa)*20,way-22+Math.sin(wsa)*6);g.lineTo(wax,way-18);g.closePath();g.fill();
+ if(cityIdx===1){const fx3=ax-airport.hw-46,fy3=ay-airport.hh-24,wv=Math.sin(clock/280)*2;g.strokeStyle='#39424a';g.lineWidth=3;g.beginPath();g.moveTo(fx3,fy3);g.lineTo(fx3,fy3-36);g.stroke();g.fillStyle='#2563eb';g.fillRect(fx3,fy3-36+wv,38,8);g.fillStyle='#dc2626';g.fillRect(fx3,fy3-28+wv,38,8);g.fillStyle='#16a34a';g.fillRect(fx3,fy3-20+wv,38,8);g.strokeStyle='#00000055';g.lineWidth=1;g.strokeRect(fx3,fy3-36+wv,38,24)}
 }
 function drawAirportTerminal(){
  const ax=airport.x,ay=airport.y;
@@ -958,6 +959,7 @@ function draw(s){
   g.save();g.translate(mx+p.x/W*mw,my+p.y/H*mh);g.rotate(p.a);g.fillStyle='#fff';g.strokeStyle='#10151b';g.lineWidth=1.4;const as2=Math.max(5,Math.min(14,mw/24));g.beginPath();g.moveTo(as2,0);g.lineTo(-as2*.6,-as2*.6);g.lineTo(-as2*.3,0);g.lineTo(-as2*.6,as2*.6);g.closePath();g.fill();g.stroke();g.restore();
   g.strokeStyle='#8fa3b0';g.lineWidth=1.4;g.strokeRect(mx,my,mw,mh);
   g.fillStyle='#fff';g.font='bold 12px Arial';g.textAlign='left';g.fillText('N',mx+6,my+16);
+  if(cityIdx===1){const fw=clamp(mw/5,20,38),fh=fw*.62,fx2=mx+mw-fw-10,fy2=my+8;g.strokeStyle='#39424a';g.lineWidth=2;g.beginPath();g.moveTo(fx2-3,fy2-2);g.lineTo(fx2-3,fy2+fh+3);g.stroke();g.fillStyle='#2563eb';g.fillRect(fx2,fy2,fw,fh/3);g.fillStyle='#dc2626';g.fillRect(fx2,fy2+fh/3,fw,fh/3);g.fillStyle='#16a34a';g.fillRect(fx2,fy2+fh*2/3,fw,fh/3);g.strokeStyle='#ffffff88';g.lineWidth=1;g.strokeRect(fx2,fy2,fw,fh);g.fillStyle='#fff';g.font='bold '+clamp(mw/26,7,11)+'px Arial';g.textAlign='right';g.fillText('DISHEN',mx+mw-8,fy2+fh+13);g.textAlign='left'}
   g.fillStyle=s.fuel<=0?'#ff5040':s.fuel<=30000?'#ffd23d':'#3ddc68';g.font='bold '+clamp(mw/18,9,13)+'px Arial';g.fillText('FUEL '+Math.max(0,Math.ceil(s.fuel/1000))+'s',mx+6,my+mh-8);g.fillStyle='#fff';
   if(bigMap&&cockpit){g.font='bold 14px Arial';g.fillStyle='#cfe3ef';g.textAlign='center';g.fillText('MAP — PRESS M TO CLOSE',mx+mw/2,my+mh-10);g.textAlign='left'}
  if(s.mission){circle(mx+s.mission.x/W*mw,my+s.mission.y/H*mh,Math.max(3,Math.min(9,mw/34)),'#38bdf8');rect(10,10,244,31,5,'#17232de8');g.fillStyle='#fff';g.font='bold 13px Arial';g.fillText('GPS: '+Math.round(dist(p,s.mission))+' m to destination',20,30)}
