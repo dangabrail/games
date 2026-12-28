@@ -21,14 +21,14 @@ const jobs={car:[['Food delivery',150],['Airport pickup',250],['Package delivery
 let mode='car',owned=[true,false,false,false,false],selected=0,gunUpgrade=0,shieldUpgrade=0,states={},keys={},clock=0,prev=0,muted=false,sirening=false,overlap=0,hubAirport=false,hubDock=false,hubIsland=false,dayDarkC=0,cockpit=false,bigMap=false,shiftFired=false,prevShiftDown=false,mouseFire=false,shieldKeyFired=false,trafficLevel=2,gameStarted=false,startMode='car',landingSwitch=false,engCtx=null,engCore=null,engGain=null,engFilter=null;
 const blocks=[];
 for(let i=0;i<12;i++)for(let j=0;j<10;j++)blocks.push({x:i*S+78,y:j*S+78,w:84,h:84,type:(i*7+j*3)%8});
-const cityDefs=[{islands:[{x:900,y:420,rx:225,ry:160},{x:2200,y:1750,rx:260,ry:180},{x:410,y:1950,rx:200,ry:155}],airport:{x:1440,y:1200,hw:260,hh:35},dock:{x:1440,y:2320},stations:[{x:532,y:532},{x:2452,y:1972}],boatStations:[{x:900,y:640},{x:1700,y:2100}],lake:{x:960,y:1200,rx:190,ry:140}},{islands:[{x:650,y:650,rx:240,ry:170},{x:2300,y:800,rx:210,ry:150},{x:1500,y:1900,rx:280,ry:170}],airport:{x:2150,y:480,hw:260,hh:35},dock:{x:700,y:2320},stations:[{x:772,y:2212},{x:2212,y:772}],boatStations:[{x:650,y:880},{x:2050,y:1850}],lake:{x:700,y:1300,rx:210,ry:150}}];
+const cityDefs=[{islands:[{x:900,y:420,rx:225,ry:160},{x:2200,y:1750,rx:260,ry:180},{x:410,y:1950,rx:200,ry:155}],airport:{x:1440,y:1200,hw:260,hh:35},dock:{x:1440,y:2320},stations:[{x:532,y:532},{x:2452,y:1972},{x:1492,y:2212},{x:1148,y:1148}],boatStations:[{x:900,y:640},{x:1700,y:2100}],lake:{x:960,y:1200,rx:190,ry:140}},{islands:[{x:650,y:650,rx:240,ry:170},{x:2300,y:800,rx:210,ry:150},{x:1500,y:1900,rx:280,ry:170}],airport:{x:2150,y:480,hw:260,hh:35},dock:{x:700,y:2320},stations:[{x:772,y:2212},{x:2212,y:772},{x:2108,y:428}],boatStations:[{x:650,y:880},{x:2050,y:1850}],lake:{x:700,y:1300,rx:210,ry:150}}];
 let islands=[{x:900,y:420,rx:225,ry:160},{x:2200,y:1750,rx:260,ry:180},{x:410,y:1950,rx:200,ry:155}];
 let airport={x:1440,y:1200,hw:260,hh:35};
 const onAirport=(x,y)=>Math.abs(x-airport.x)<=airport.hw*.92&&Math.abs(y-airport.y)<=airport.hh;
 let dock={x:1440,y:2320};
 const onDock=(x,y)=>Math.abs(x-dock.x)<=34&&y>=dock.y-95&&y<=dock.y+55;
 let plane={x:1290,y:1200},plane2={x:1590,y:1200},lake={x:960,y:1200,rx:190,ry:140};
-let stations=[{x:532,y:532},{x:2452,y:1972}];
+let stations=[{x:532,y:532},{x:2452,y:1972},{x:1492,y:2212},{x:1148,y:1148}];
 let boatStations=[{x:900,y:640},{x:1700,y:2100}];
 const inLakeBlock=b=>{const cx=b.x+b.w/2,cy=b.y+b.h/2;return ((cx-lake.x)/(lake.rx*1.25))**2+((cy-lake.y)/(lake.ry*1.25))**2<1};
 const land=(x,y,margin=0)=>islands.some(i=>((x-i.x)/(i.rx+margin))**2+((y-i.y)/(i.ry+margin))**2<1);
@@ -940,7 +940,7 @@ function draw(s){
   g.save();g.translate(mx+p.x/W*mw,my+p.y/H*mh);g.rotate(p.a);g.fillStyle='#fff';g.strokeStyle='#10151b';g.lineWidth=1.4;const as2=Math.max(5,Math.min(14,mw/24));g.beginPath();g.moveTo(as2,0);g.lineTo(-as2*.6,-as2*.6);g.lineTo(-as2*.3,0);g.lineTo(-as2*.6,as2*.6);g.closePath();g.fill();g.stroke();g.restore();
   g.strokeStyle='#8fa3b0';g.lineWidth=1.4;g.strokeRect(mx,my,mw,mh);
   g.fillStyle='#fff';g.font='bold 12px Arial';g.textAlign='left';g.fillText('N',mx+6,my+16);
-  g.fillText(cityNames[cityIdx].toUpperCase(),mx+6,my+mh-8);
+  g.fillStyle=s.fuel<=0?'#ff5040':s.fuel<=30000?'#ffd23d':'#3ddc68';g.font='bold '+clamp(mw/18,9,13)+'px Arial';g.fillText('FUEL '+Math.max(0,Math.ceil(s.fuel/1000))+'s',mx+6,my+mh-8);g.fillStyle='#fff';
   if(bigMap&&cockpit){g.font='bold 14px Arial';g.fillStyle='#cfe3ef';g.textAlign='center';g.fillText('MAP — PRESS M TO CLOSE',mx+mw/2,my+mh-10);g.textAlign='left'}
  if(s.mission){circle(mx+s.mission.x/W*mw,my+s.mission.y/H*mh,Math.max(3,Math.min(9,mw/34)),'#38bdf8');rect(10,10,244,31,5,'#17232de8');g.fillStyle='#fff';g.font='bold 13px Arial';g.fillText('GPS: '+Math.round(dist(p,s.mission))+' m to destination',20,30)}
  if(mode==='jet'){rect(10,s.mission?48:10,430,31,5,'#17232de8');g.fillStyle='#fff';g.font='bold 13px Arial';g.fillText('AIRPORT: '+Math.round(dist(p,airport))+' m — fly onto the runway and press S to land',20,(s.mission?48:10)+20);const ddc=dist(p,dock);if(ddc<420){rect(10,(s.mission?48:10)+38,380,31,5,'#17232de8');g.fillStyle='#fff';g.font='bold 13px Arial';g.fillText('DOCK: '+Math.round(ddc)+' m — fly onto the pier to board the boat',20,(s.mission?48:10)+58)}}
