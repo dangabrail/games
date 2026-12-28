@@ -346,6 +346,7 @@ function drawCarrier(){
 }
 function drawAirportRunway(){
  const ax=airport.x,ay=airport.y;
+ g.fillStyle='#6b7280';g.fillRect(ax-40,ay-airport.hh-44,80,44);
  g.fillStyle='#454b4f';g.fillRect(ax-airport.hw,ay-airport.hh,airport.hw*2,airport.hh*2);
  g.fillStyle='#565e63';g.fillRect(ax-airport.hw,ay-airport.hh,airport.hw*2,5);
  g.strokeStyle='#e8e8e0';g.lineWidth=2;g.strokeRect(ax-airport.hw+2,ay-airport.hh+2,airport.hw*2-4,airport.hh*2-4);
@@ -353,7 +354,10 @@ function drawAirportRunway(){
  for(let x=ax-airport.hw+42;x<ax+airport.hw-40;x+=34)g.fillRect(x,ay-2,20,4);
  for(let tx of[-150,-110,110,150])for(let s of[-1,1])g.fillRect(ax+tx-7,ay+s*12-2,14,4);
  const blink=Math.floor(clock/500)%2===0;for(let lx=ax-airport.hw-14;lx>=ax-airport.hw-66;lx-=13)for(let s of[-1,1])circle(lx,ay+s*(airport.hh-4),2.6,blink?'#7dff9a':'#2e7d46');for(let lx=ax+airport.hw+14;lx<=ax+airport.hw+66;lx+=13)for(let s of[-1,1])circle(lx,ay+s*(airport.hh-4),2.6,blink?'#7dff9a':'#2e7d46');
- if(mode==='jet'){g.fillStyle='#ffffffd9';g.font='bold 17px Arial';g.textAlign='center';g.fillText('AIRPORT',ax,ay-airport.hh-10);g.textAlign='left'}
+ g.fillStyle='#ffffffd9';g.font='bold 17px Arial';g.textAlign='center';g.fillText('AIRPORT',ax,ay-airport.hh-10);g.textAlign='left';
+  const wsa=Math.sin(clock/900)*.7,wax=ax+airport.hw+46,way=ay-airport.hh-24;
+  g.strokeStyle='#39424a';g.lineWidth=3;g.beginPath();g.moveTo(wax,way);g.lineTo(wax,way-26);g.stroke();
+  g.fillStyle='#ff8c3b';g.beginPath();g.moveTo(wax,way-26);g.lineTo(wax+Math.cos(wsa)*20,way-22+Math.sin(wsa)*6);g.lineTo(wax,way-18);g.closePath();g.fill();
 }
 function drawAirportTerminal(){
  const ax=airport.x,ay=airport.y;
@@ -385,6 +389,12 @@ function drawCity(cx,cy){
   drawAirportRunway();
  drawDock();
  blocks.forEach(b=>{if(b.x<cx+c.width+30&&b.x+b.w>cx-30&&b.y<cy+c.height+30&&b.y+b.h>cy-30&&!inLakeBlock(b))drawBlock(b)});
+  for(let [sx4,sy4,adx,ady] of [[airport.x-430,airport.y-54,1,0],[airport.x-54,airport.y-430,0,1],[airport.x+430,airport.y-54,-1,0]]){
+   g.fillStyle='#2e7d46';g.fillRect(sx4-34,sy4-11,68,22);g.strokeStyle='#fff';g.lineWidth=1.5;g.strokeRect(sx4-34,sy4-11,68,22);
+   g.fillStyle='#fff';g.font='bold 11px Arial';g.textAlign='center';g.fillText('AIRPORT',sx4,sy4+4);
+   g.beginPath();const axp=sx4+adx*44,ayp=sy4+ady*44;g.moveTo(axp,ayp);g.lineTo(axp-adx*10-ady*6,ayp-ady*10-adx*6);g.lineTo(axp-adx*10+ady*6,ayp-ady*10+adx*6);g.closePath();g.fill();
+  }
+  g.textAlign='left';
 }
 function drawSea(cx,cy){let grad=g.createLinearGradient(cx,cy,cx+c.width,cy+c.height);grad.addColorStop(0,'#176788');grad.addColorStop(1,'#143f6b');g.fillStyle=grad;g.fillRect(cx,cy,c.width,c.height);
  for(let x=Math.floor(cx/65)*65;x<cx+c.width+65;x+=65)for(let y=Math.floor(cy/48)*48;y<cy+c.height+48;y+=48){g.strokeStyle='#94d5dd33';g.lineWidth=1.5;g.beginPath();g.moveTo(x+8*Math.sin(clock/700+y),y);g.quadraticCurveTo(x+12,y-5,x+26,y);g.stroke()}
@@ -776,10 +786,11 @@ function drawPerspective(s){
     }});
     if(dCan>0)items.push({d:dCan,fn:()=>{}});
    }
+   rectGround(airport.x,airport.y-airport.hh-22,0,40,22,'#6b7280',.8);
    rectGround(airport.x,airport.y,0,airport.hw,airport.hh,'#454b4f',1);
   for(let rx2=airport.x-airport.hw+42;rx2<airport.x+airport.hw-40;rx2+=34)quadGround([[rx2,airport.y-2],[rx2+20,airport.y-2],[rx2+20,airport.y+2],[rx2,airport.y+2]],'#f2f2ea',2);
   rectGround(dock.x,dock.y-10,Math.PI/2,95,25,'#8a6a4b',1);
-  if(mode==='jet'){const dd=pedBox(airport.x+40,airport.y-92,0,235,26,14,'#9aa7ad','#5f6a70',0);if(dd>0)items.push({d:dd,fn:()=>{}});jetMesh({x:airport.x-150,y:airport.y-92,a:Math.PI/2,v:0},'#cfd8de',0);jetMesh({x:airport.x+250,y:airport.y-90,a:-Math.PI/2,v:0},'#c3ccd2',0)}
+  if(mode!=='ship'){const dd=pedBox(airport.x+40,airport.y-92,0,235,26,14,'#9aa7ad','#5f6a70',0);if(dd>0)items.push({d:dd,fn:()=>{}});jetMesh({x:airport.x-150,y:airport.y-92,a:Math.PI/2,v:0},'#cfd8de',0);jetMesh({x:airport.x+250,y:airport.y-90,a:-Math.PI/2,v:0},'#c3ccd2',0)}
   const pal=cityIdx?pal2:pal1;
   for(let b of blocks){
    if(inLakeBlock(b))continue;const ccx=b.x+b.w/2,ccy=b.y+b.h/2,qq=proj(ccx,ccy,0);
@@ -941,6 +952,7 @@ function draw(s){
  if(mode==='car'){g.fillStyle='#d9a45b';g.fillRect(mx+dock.x/W*mw-Math.max(3,Math.min(9,mw/34))/2,my+dock.y/H*mh-Math.max(3,Math.min(9,mw/34))/2,Math.max(3,Math.min(9,mw/34)),Math.max(3,Math.min(9,mw/34)));circle(mx+plane.x/W*mw,my+plane.y/H*mh,Math.max(2,Math.min(6,mw/54)),'#fff');circle(mx+plane2.x/W*mw,my+plane2.y/H*mh,Math.max(2,Math.min(6,mw/54)),'#fff');}for(let stn of stations){g.fillStyle='#ffd23d';const gs3=Math.max(3,Math.min(8,mw/34));g.fillRect(mx+stn.x/W*mw-gs3/2,my+stn.y/H*mh-gs3/2,gs3,gs3)}for(let stn of boatStations){g.fillStyle='#ffd23d';const gs4=Math.max(3,Math.min(8,mw/34));g.fillRect(mx+stn.x/W*mw-gs4/2,my+stn.y/H*mh-gs4/2,gs4,gs4)}
  if(mode==='jet'){g.fillStyle='#d9a45b';g.fillRect(mx+dock.x/W*mw-Math.max(3,Math.min(9,mw/34))/2,my+dock.y/H*mh-Math.max(3,Math.min(9,mw/34))/2,Math.max(3,Math.min(9,mw/34)),Math.max(3,Math.min(9,mw/34)))}
  if(mode==='ship'){g.strokeStyle='#fff';g.lineWidth=1.6;g.strokeRect(mx+(airport.x-170)/W*mw,my+(airport.y-35)/H*mh,340/W*mw,Math.max(2,70/H*mh))}
+  g.fillStyle='#fff';g.font='bold '+clamp(mw/22,7,13)+'px Arial';g.textAlign='center';g.fillText('AIRPORT',mx+airport.x/W*mw,my+(airport.y-airport.hh)/H*mh-4);g.textAlign='left';
   islands.forEach(i=>{g.fillStyle='#c9b183';g.beginPath();g.ellipse(mx+i.x/W*mw,my+i.y/H*mh,Math.max(3,i.rx/W*mw),Math.max(2,i.ry/H*mh),0,0,TAU);g.fill()});
  if(mode==='jet')for(let gt of (s.groundTargets||[])){g.fillStyle=gt.tank?'#ff8c3b':'#ffb02e';const gs2=Math.max(3,Math.min(8,mw/40));g.fillRect(mx+gt.x/W*mw-gs2/2,my+gt.y/H*mh-gs2/2,gs2,gs2)}
  s.enemies.forEach(e=>{const er=Math.max(2,Math.min(5,mw/60));circle(mx+e.x/W*mw,my+e.y/H*mh,er,'#f16b60');g.strokeStyle='#ffffffaa';g.lineWidth=1;g.beginPath();g.arc(mx+e.x/W*mw,my+e.y/H*mh,er,0,TAU);g.stroke()});
