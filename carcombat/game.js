@@ -38,6 +38,7 @@ function clearLine(a,b,r=3){let n=Math.ceil(dist(a,b)/12);for(let i=1;i<n;i++){l
 function newState(m){return {p:{x:720,y:740,a:0,v:0,h:2,damage:0,drift:0},cash:0,level:0,enemies:[],shots:[],explosions:[],bombs:[],rings:[],booms:[],scorch:[],traffic:[],skids:[],smoke:[],sparks:[],wake:[],shake:0,mission:null,immune:0,shieldUntil:0,shieldReady:0,stallT:0,everThrottled:false,fuel:90000,lowWarned:false,towT:0,fireAt:0,crashUntil:0,wallTouch:false,stuck:0,lastSafe:{x:720,y:740},time:0,msg:m==='jet'?'Choose a mission, explore the skies, or land on the airport runway to switch to car mode.':'Choose a mission or explore '+(m==='car'?'the city':'the ocean')+'.'}}
 const trafficColors=['#aab8c5','#e1ded2','#a34239','#6b8975','#414b58','#d4a74f','#446f98','#bec1bd'];
 function loadCity(idx){
+ const carryFuel=states[mode]?states[mode].fuel:90000,carryLow=states[mode]?states[mode].lowWarned:false;
  if(states.car)citySaved[cityIdx]={states};
  cityIdx=idx;
  const def=cityDefs[idx];
@@ -47,7 +48,7 @@ function loadCity(idx){
  for(let i=0;i<12;i++)for(let j=0;j<10;j++)blocks.push({x:i*S+78,y:j*S+78,w:84,h:84,type:idx===1?(i*3+j*7+2)%8:(i*7+j*3)%8});
  if(citySaved[idx]&&citySaved[idx].states)states=citySaved[idx].states;
  else{states={car:newState('car'),jet:newState('jet'),ship:newState('ship')};for(const m of Object.keys(states)){buildTraffic(states[m],m);applyTrafficDensity(states[m])}buildGroundTargets(states.jet)}
- mode='jet';keys={};
+ for(const mk of Object.keys(states)){states[mk].fuel=carryFuel;states[mk].lowWarned=carryLow}mode='jet';keys={};
  const jp=states.jet.p;jp.x=airport.x-170;jp.y=airport.y;jp.a=0;jp.v=cars[selected].speed*1.65*.8;
  states.jet.enemies=[];states.jet.shots=[];states.jet.level=0;
  states.jet.crashUntil=states.jet.time+400;states.jet.immune=states.jet.time+1500;
@@ -87,7 +88,7 @@ function buildTraffic(s,m){
  }
 }
 function reset(){owned=[true,false,false,false,false];selected=gunUpgrade=shieldUpgrade=0;states={car:newState('car'),jet:newState('jet'),ship:newState('ship')};for(const m of Object.keys(states)){buildTraffic(states[m],m);applyTrafficDensity(states[m])}buildGroundTargets(states.jet);mode='car';keys={};refresh();c.focus()}
-function setMode(m){if(m===mode)return;let prior=mode;mode=m;keys={};overlap=0;if(states[m]&&states[prior]){const np=states[m].p,op=states[prior].p;hubAirport=onAirport(np.x,np.y)||onAirport(op.x,op.y);hubDock=onDock(np.x,np.y)||onDock(op.x,op.y);hubIsland=land(np.x,np.y,15)||land(op.x,op.y,15)}if(engCore)engCore.type=m==='jet'?'sawtooth':'triangle';if(m==='jet'&&prior==='car'&&states.car.level===10){let j=states.jet;if(!j.enemies.some(e=>e.borrowed)&&j.level!==10){states.car.enemies.filter(e=>e.type===2).forEach(e=>j.enemies.push({...e,borrowed:true,next:j.time+5000}));if(j.enemies.some(e=>e.borrowed))j.msg='Ground towers can still fire at your jet!'}}refresh();c.focus()}
+function setMode(m){if(m===mode)return;let prior=mode;mode=m;keys={};overlap=0;if(states[m]&&states[prior]){const np=states[m].p,op=states[prior].p;hubAirport=onAirport(np.x,np.y)||onAirport(op.x,op.y);hubDock=onDock(np.x,np.y)||onDock(op.x,op.y);hubIsland=land(np.x,np.y,15)||land(op.x,op.y,15);states[m].fuel=states[prior].fuel;states[m].lowWarned=states[prior].lowWarned}if(engCore)engCore.type=m==='jet'?'sawtooth':'triangle';if(m==='jet'&&prior==='car'&&states.car.level===10){let j=states.jet;if(!j.enemies.some(e=>e.borrowed)&&j.level!==10){states.car.enemies.filter(e=>e.type===2).forEach(e=>j.enemies.push({...e,borrowed:true,next:j.time+5000}));if(j.enemies.some(e=>e.borrowed))j.msg='Ground towers can still fire at your jet!'}}refresh();c.focus()}
 function money(n){return '$'+n.toLocaleString('en-US')}
 function spend(n){let s=states[mode];if(s.cash<n)return false;s.cash-=n;return true}
 function modelName(a,m){return m==='car'?a.name:m==='jet'?a.jet:a.ship}
@@ -218,9 +219,9 @@ function update(s,dt){
  for(let q of s.sparks){q.x+=q.vx*dt;q.y+=q.vy*dt;q.vy+=.02*dt;q.life-=dt}s.sparks=s.sparks.filter(q=>q.life>0);
  const atIsland=land(p.x,p.y,15),enterIsland=atIsland&&!hubIsland;hubIsland=atIsland;
  if(enterIsland&&mode==='ship'){setMode('car');let cp=states.car.p;cp.x=clamp(Math.round(p.x/S)*S,24,W-24);cp.y=clamp(Math.round(p.y/S)*S,24,H-24);cp.a=Math.round(p.a/(Math.PI/2))*(Math.PI/2);cp.v=1;states.car.crashUntil=states.car.time+400;states.car.immune=states.car.time+1200;states.car.msg='Arrived at the island. Back in your car!';return}
- if(mode==='jet'&&onAirport(p.x,p.y)&&(keys.ArrowDown||keys.s)){setMode('car');let cp=states.car.p;cp.x=airport.x;cp.y=airport.y;cp.a=Math.cos(p.a)>=0?0:Math.PI;cp.v=clamp(p.v*.35,-cars[selected].speed,cars[selected].speed);states.car.crashUntil=states.car.time+400;states.car.immune=states.car.time+1200;states.car.msg='You landed at the airport. Back in your car!';states.jet.fuel=90000;states.jet.lowWarned=false;return}
+ if(mode==='jet'&&onAirport(p.x,p.y)&&(keys.ArrowDown||keys.s)){setMode('car');let cp=states.car.p;cp.x=airport.x;cp.y=airport.y;cp.a=Math.cos(p.a)>=0?0:Math.PI;cp.v=clamp(p.v*.35,-cars[selected].speed,cars[selected].speed);states.car.crashUntil=states.car.time+400;states.car.immune=states.car.time+1200;states.car.msg='You landed at the airport. Back in your car!';states.car.fuel=90000;states.car.lowWarned=false;states.jet.fuel=90000;states.jet.lowWarned=false;return}
   const atAirport=onAirport(p.x,p.y),atDock=onDock(p.x,p.y),enterAirport=atAirport&&!hubAirport,enterDock=atDock&&!hubDock;hubAirport=atAirport;hubDock=atDock;
- if(enterAirport&&mode==='jet'&&(keys.ArrowDown||keys.s||Math.abs(p.v)<max*.35)){setMode('car');let cp=states.car.p;cp.x=airport.x;cp.y=airport.y;cp.a=Math.cos(p.a)>=0?0:Math.PI;cp.v=clamp(p.v*.35,-cars[selected].speed,cars[selected].speed);states.car.crashUntil=states.car.time+400;states.car.immune=states.car.time+1200;states.car.msg='You landed at the airport. Back in your car!';states.jet.fuel=90000;states.jet.lowWarned=false;return}
+ if(enterAirport&&mode==='jet'&&(keys.ArrowDown||keys.s||Math.abs(p.v)<max*.35)){setMode('car');let cp=states.car.p;cp.x=airport.x;cp.y=airport.y;cp.a=Math.cos(p.a)>=0?0:Math.PI;cp.v=clamp(p.v*.35,-cars[selected].speed,cars[selected].speed);states.car.crashUntil=states.car.time+400;states.car.immune=states.car.time+1200;states.car.msg='You landed at the airport. Back in your car!';states.car.fuel=90000;states.car.lowWarned=false;states.jet.fuel=90000;states.jet.lowWarned=false;return}
  if(enterAirport&&mode==='ship'){setMode('jet');let jp=states.jet.p;jp.x=airport.x-160;jp.y=airport.y;jp.a=0;jp.v=2.2;states.jet.crashUntil=states.jet.time+400;states.jet.immune=states.jet.time+1200;states.jet.msg='Launched from the carrier — you are in the jets!';return}
  if(mode==='car'&&dist(p,plane)<70){flyToCity(1-cityIdx);return}
   if(mode==='car'&&dist(p,plane2)<70){setMode('jet');let jp=states.jet.p;const east=Math.cos(p.a)>=0;jp.x=east?airport.x-160:airport.x+160;jp.y=airport.y;jp.a=east?0:Math.PI;jp.v=2.2;states.jet.crashUntil=states.jet.time+400;states.jet.immune=states.jet.time+1200;states.jet.msg='Boarded the plane — takeoff from the runway!';return}
@@ -229,7 +230,7 @@ function update(s,dt){
  {
    const fuelZones=mode==='ship'?[...boatStations,dock]:mode==='jet'?[]:stations;
    const fuelName=mode==='ship'?'the dock':mode==='jet'?'the airport':'a gas station';
-   if(s.fuel>0){if(Math.abs(p.v)>.25)s.fuel-=dt*16.67;if(s.fuel<=0){s.fuel=0;s.towT=30000;s.msg='Out of fuel! Head to '+fuelName+' — or press T for a $500 tow!'}else if(s.fuel<=30000&&!s.lowWarned){s.lowWarned=true;s.msg='Low fuel! Head to '+fuelName+'!'}}
+   if(s.fuel>0){if(keys.ArrowUp&&Math.abs(p.v)>max*.12)s.fuel-=dt*16.67;if(s.fuel<=0){s.fuel=0;s.towT=30000;s.msg='Out of fuel! Head to '+fuelName+' — or press T for a $500 tow!'}else if(s.fuel<=30000&&!s.lowWarned){s.lowWarned=true;s.msg='Low fuel! Head to '+fuelName+'!'}}
    else{let atStn=false;for(let stn of fuelZones)if(Math.hypot(p.x-stn.x,p.y-stn.y)<(mode==='ship'?95:80))atStn=true;if(atStn){s.towT=30000;s.fuel=Math.min(90000,s.fuel+30*dt*16.67);if(s.fuel>=90000){s.lowWarned=false;s.towT=0;s.refueling=false;s.msg='Refueled at '+fuelName+'!'}else{if(!s.refueling){s.refueling=true;s.msg='Refueling...'}s.msg='Refueling...'}}else{s.refueling=false}}
    if(s.fuel<90000&&s.fuel>0){let atStn2=false;for(let stn of fuelZones)if(Math.hypot(p.x-stn.x,p.y-stn.y)<(mode==='ship'?95:80))atStn2=true;if(atStn2){s.fuel=Math.min(90000,s.fuel+30*dt*16.67);if(s.fuel>=90000){s.lowWarned=false;s.refueling=false;s.msg='Refueled at '+fuelName+'!'}else{if(!s.refueling){s.refueling=true;s.msg='Refueling...'}s.msg='Refueling...'}}else s.refueling=false}
    }
@@ -929,7 +930,7 @@ function draw(s){
  const mw=bigMap&&cockpit?760:cockpit?242:135,mh=bigMap&&cockpit?460:cockpit?200:112,mx=bigMap&&cockpit?(c.width-mw)/2:c.width-mw-10,my=bigMap&&cockpit?36:10;rect(mx,my,mw,mh,5,'#101c26f2');g.fillStyle=mode==='ship'?'#143f6b':'#24382c';g.fillRect(mx,my,mw,mh);g.strokeStyle='#71808b';g.lineWidth=1.2;
  if(mode!=='ship'){for(let b of blocks){g.fillStyle=inLakeBlock(b)?'#2b7fa3':b.destroyed?'#575048':b.type===7?'#4a7a52':'#3d5a44';g.fillRect(mx+b.x/W*mw,my+b.y/H*mh,Math.max(1.5,b.w/W*mw),Math.max(1.5,b.h/H*mh))}for(let i=0;i<=12;i++){g.beginPath();g.moveTo(mx+i*mw/12,my);g.lineTo(mx+i*mw/12,my+mh);g.stroke()}for(let i=0;i<=10;i++){g.beginPath();g.moveTo(mx,my+i*mh/10);g.lineTo(mx+mw,my+i*mh/10);g.stroke()}}else islands.forEach(i=>{g.fillStyle='#a8b986';g.beginPath();g.ellipse(mx+i.x/W*mw,my+i.y/H*mh,i.rx/W*mw,i.ry/H*mh,0,0,TAU);g.fill()});
  if(mode==='jet'){g.strokeStyle='#fff';g.lineWidth=1.6;g.strokeRect(mx+(airport.x-airport.hw)/W*mw,my+(airport.y-airport.hh)/H*mh,airport.hw*2/W*mw,Math.max(2,airport.hh*2/H*mh))}
- if(mode==='car'){g.fillStyle='#d9a45b';g.fillRect(mx+dock.x/W*mw-Math.max(3,Math.min(9,mw/34))/2,my+dock.y/H*mh-Math.max(3,Math.min(9,mw/34))/2,Math.max(3,Math.min(9,mw/34)),Math.max(3,Math.min(9,mw/34)));circle(mx+plane.x/W*mw,my+plane.y/H*mh,Math.max(2,Math.min(6,mw/54)),'#fff');circle(mx+plane2.x/W*mw,my+plane2.y/H*mh,Math.max(2,Math.min(6,mw/54)),'#fff');for(let stn of stations){g.fillStyle='#ffd23d';const gs3=Math.max(3,Math.min(8,mw/34));g.fillRect(mx+stn.x/W*mw-gs3/2,my+stn.y/H*mh-gs3/2,gs3,gs3)}if(mode==='ship')for(let stn of boatStations){g.fillStyle='#ffd23d';const gs4=Math.max(3,Math.min(8,mw/34));g.fillRect(mx+stn.x/W*mw-gs4/2,my+stn.y/H*mh-gs4/2,gs4,gs4)}}
+ if(mode==='car'){g.fillStyle='#d9a45b';g.fillRect(mx+dock.x/W*mw-Math.max(3,Math.min(9,mw/34))/2,my+dock.y/H*mh-Math.max(3,Math.min(9,mw/34))/2,Math.max(3,Math.min(9,mw/34)),Math.max(3,Math.min(9,mw/34)));circle(mx+plane.x/W*mw,my+plane.y/H*mh,Math.max(2,Math.min(6,mw/54)),'#fff');circle(mx+plane2.x/W*mw,my+plane2.y/H*mh,Math.max(2,Math.min(6,mw/54)),'#fff');}for(let stn of stations){g.fillStyle='#ffd23d';const gs3=Math.max(3,Math.min(8,mw/34));g.fillRect(mx+stn.x/W*mw-gs3/2,my+stn.y/H*mh-gs3/2,gs3,gs3)}for(let stn of boatStations){g.fillStyle='#ffd23d';const gs4=Math.max(3,Math.min(8,mw/34));g.fillRect(mx+stn.x/W*mw-gs4/2,my+stn.y/H*mh-gs4/2,gs4,gs4)}
  if(mode==='jet'){g.fillStyle='#d9a45b';g.fillRect(mx+dock.x/W*mw-Math.max(3,Math.min(9,mw/34))/2,my+dock.y/H*mh-Math.max(3,Math.min(9,mw/34))/2,Math.max(3,Math.min(9,mw/34)),Math.max(3,Math.min(9,mw/34)))}
  if(mode==='ship'){g.strokeStyle='#fff';g.lineWidth=1.6;g.strokeRect(mx+(airport.x-170)/W*mw,my+(airport.y-35)/H*mh,340/W*mw,Math.max(2,70/H*mh))}
   islands.forEach(i=>{g.fillStyle='#c9b183';g.beginPath();g.ellipse(mx+i.x/W*mw,my+i.y/H*mh,Math.max(3,i.rx/W*mw),Math.max(2,i.ry/H*mh),0,0,TAU);g.fill()});
@@ -960,7 +961,7 @@ function draw(s){
  let shieldText=shieldUpgrade<1?'Shield locked ($1,000)':s.time<s.shieldUntil?'Shield '+Math.ceil((s.shieldUntil-s.time)/1000)+'s':s.time<s.shieldReady?'Recharge '+Math.ceil((s.shieldReady-s.time)/1000)+'s':'Shield ready';
  document.querySelector('[data-key=" "]').textContent=mode==='jet'?'Space: drop bomb':'Space: fire';
  if(cockpit)drawCockpit(s);$('cockpit').textContent=cockpit?'Cockpit: on (A/Shift)':'A/Shift: cockpit';
- $('towBtn').style.display=states[mode].fuel<=0?'':'none';$('bomb').textContent=mode==='jet'?(s.bombReady&&s.time<s.bombReady?'Bomb '+Math.ceil((s.bombReady-s.time)/1000)+'s':'BOMB READY (SPACE)'):'Bomb (jet only)';
+ $('towBtn').disabled=states[mode].fuel>0;$('bomb').textContent=mode==='jet'?(s.bombReady&&s.time<s.bombReady?'Bomb '+Math.ceil((s.bombReady-s.time)/1000)+'s':'BOMB READY (SPACE)'):'Bomb (jet only)';
  $('hud').textContent='Cash: '+money(s.cash)+'   |   Wanted: '+s.level+'/10   |   Enemies: '+s.enemies.length+'   |   Health: '+p.h+'/2   |   '+((mode==='car')?'Crashes: '+p.damage+'/'+(5+shieldUpgrade)+'   |   ':'')+(mode==='jet'?'Bomb: '+(s.bombReady&&s.time<s.bombReady?Math.ceil((s.bombReady-s.time)/1000)+'s':'READY (SPACE)')+'   |   ':'')+('Fuel: '+Math.max(0,Math.ceil(s.fuel/1000))+'s'+(s.fuel<=0?' OUT OF FUEL!':s.fuel<=30000?' LOW!':'')+'   |   ')+shieldText;
  $('status').textContent=s.msg;
 }
