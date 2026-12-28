@@ -11,17 +11,17 @@ const cars=[
 {name:'Hypercar',jet:'Thunder jet',ship:'Battlecruiser',price:4000,speed:8.6,kph:310,color:'#9174d0',damage:4,rate:12,guns:6}
 ];
 const waves=[[3,0,0],[6,0,0],[0,5,0],[8,0,0],[0,7,0],[10,0,0],[0,10,0],[12,5,0],[10,10,0],[0,10,10]];
-const jobs2={car:[['Beach delivery',170],['Marina pickup',270],['Island courier',370]],jet:[['Coastal patrol',170],['Dishen transfer',270],['Island supply flight',370]],ship:[['Marina patrol',170],['Ferry cargo',270],['Dishen escort',370]]};
+const jobs2={car:[['Beach delivery',250],['Marina pickup',400],['Island courier',550]],jet:[['Coastal patrol',250],['Dishen transfer',400],['Island supply flight',550]],ship:[['Marina patrol',250],['Ferry cargo',400],['Dishen escort',550]]};
 const cityNames=['Downtown City','Dishen'];
 let cityIdx=0;
 const citySaved=[null,null];
-const pal1=['#bca98e','#9eb2ba','#b69d8e','#d0c3a8','#a2a8aa','#a7b1a0','#b0a4b5'],pal2=['#d8c3a5','#a8c8c0','#c9b8d8','#b5d0e8','#e0d0b0','#a8b8c8','#d8b8a8'];
+const pal1=['#bca98e','#9eb2ba','#b69d8e','#d0c3a8','#a2a8aa','#a7b1a0','#b0a4b5'],pal2=['#ffd9a0','#9fe3d0','#d3b8ff','#a5d8ff','#ffe9a8','#a8e6ff','#ffc4a3'];
 function curJobs(){return (cityIdx===1?jobs2:jobs)[mode]}
 const jobs={car:[['Food delivery',150],['Airport pickup',250],['Package delivery',350]],jet:[['Air patrol',150],['Airport transfer',250],['Supply flight',350]],ship:[['Harbor patrol',150],['Cargo delivery',250],['Coast guard mission',350]]};
 let mode='car',owned=[true,false,false,false,false],selected=0,gunUpgrade=0,shieldUpgrade=0,states={},keys={},clock=0,prev=0,muted=false,sirening=false,overlap=0,hubAirport=false,hubDock=false,hubIsland=false,dayDarkC=0,cockpit=false,bigMap=false,shiftFired=false,prevShiftDown=false,mouseFire=false,shieldKeyFired=false,trafficLevel=2,gameStarted=false,startMode='car',landingSwitch=false,engCtx=null,engCore=null,engGain=null,engFilter=null;
 const blocks=[];
 for(let i=0;i<12;i++)for(let j=0;j<10;j++)blocks.push({x:i*S+78,y:j*S+78,w:84,h:84,type:(i*7+j*3)%8});
-const cityDefs=[{islands:[{x:900,y:420,rx:225,ry:160},{x:2200,y:1750,rx:260,ry:180},{x:410,y:1950,rx:200,ry:155}],airport:{x:1440,y:1200,hw:260,hh:35},dock:{x:1440,y:2320},stations:[{x:532,y:532},{x:2452,y:1972},{x:1492,y:2212},{x:1148,y:1148}],boatStations:[{x:900,y:640},{x:1700,y:2100}],lake:{x:960,y:1200,rx:190,ry:140}},{islands:[{x:650,y:650,rx:240,ry:170},{x:2300,y:800,rx:210,ry:150},{x:1500,y:1900,rx:280,ry:170}],airport:{x:2150,y:480,hw:260,hh:35},dock:{x:700,y:2320},stations:[{x:772,y:2212},{x:2212,y:772},{x:2108,y:428}],boatStations:[{x:650,y:880},{x:2050,y:1850}],lake:{x:700,y:1300,rx:210,ry:150}}];
+const cityDefs=[{islands:[{x:900,y:420,rx:225,ry:160},{x:2200,y:1750,rx:260,ry:180},{x:410,y:1950,rx:200,ry:155}],airport:{x:1440,y:1200,hw:260,hh:35},dock:{x:1440,y:2320},stations:[{x:532,y:532},{x:2452,y:1972},{x:1492,y:2212},{x:1148,y:1148}],boatStations:[{x:900,y:640},{x:1700,y:2100}],lake:{x:960,y:1200,rx:190,ry:140}},{islands:[{x:650,y:650,rx:240,ry:170},{x:2300,y:800,rx:210,ry:150},{x:1500,y:1900,rx:280,ry:170}],airport:{x:2150,y:480,hw:260,hh:35},dock:{x:700,y:2320},stations:[{x:772,y:2212},{x:2212,y:772},{x:2108,y:428},{x:1440,y:1200},{x:2400,y:2160}],boatStations:[{x:650,y:880},{x:2050,y:1850},{x:1100,y:2250}],lake:{x:700,y:1300,rx:210,ry:150}}];
 let islands=[{x:900,y:420,rx:225,ry:160},{x:2200,y:1750,rx:260,ry:180},{x:410,y:1950,rx:200,ry:155}];
 let airport={x:1440,y:1200,hw:260,hh:35};
 const onAirport=(x,y)=>Math.abs(x-airport.x)<=airport.hw*.92&&Math.abs(y-airport.y)<=airport.hh;
@@ -45,7 +45,7 @@ function loadCity(idx){
  islands=def.islands.map(i=>({...i}));airport={...def.airport};dock={...def.dock};lake={...def.lake};stations=def.stations.map(s2=>({...s2}));boatStations=def.boatStations.map(s2=>({...s2}));
  plane={x:airport.x-150,y:airport.y};plane2={x:airport.x+150,y:airport.y};
  blocks.length=0;
- for(let i=0;i<12;i++)for(let j=0;j<10;j++)blocks.push({x:i*S+78,y:j*S+78,w:84,h:84,type:idx===1?(i*3+j*7+2)%8:(i*7+j*3)%8});
+ for(let i=0;i<12;i++)for(let j=0;j<10;j++)blocks.push({x:i*S+78,y:j*S+78,w:84,h:84,type:idx===1?(((i*3+j*7+2)%8)===0?7:(i*3+j*7+2)%8):(i*7+j*3)%8});
  if(citySaved[idx]&&citySaved[idx].states)states=citySaved[idx].states;
  else{states={car:newState('car'),jet:newState('jet'),ship:newState('ship')};for(const m of Object.keys(states)){buildTraffic(states[m],m);applyTrafficDensity(states[m])}buildGroundTargets(states.jet)}
  for(const mk of Object.keys(states)){states[mk].fuel=carryFuel;states[mk].lowWarned=carryLow}mode='car';keys={};
