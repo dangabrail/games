@@ -21,7 +21,7 @@ function angleLerp(a, b, t) {
 
 /* ---------- renderer / scene ---------- */
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -36,9 +36,9 @@ const hemi = new THREE.HemisphereLight(0xcfe6ff, 0x6b7050, 0.85);
 scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xfff2d8, 2.0);
 sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048);
-sun.shadow.camera.left = -70; sun.shadow.camera.right = 70;
-sun.shadow.camera.top = 70; sun.shadow.camera.bottom = -70;
+sun.shadow.mapSize.set(1024, 1024);
+sun.shadow.camera.left = -55; sun.shadow.camera.right = 55;
+sun.shadow.camera.top = 55; sun.shadow.camera.bottom = -55;
 sun.shadow.camera.far = 260;
 sun.shadow.bias = -0.0006;
 scene.add(sun); scene.add(sun.target);
@@ -223,10 +223,11 @@ function makeHouse(x, z, faceAngle, palette) {
   wallSeg(-W / 2 + fLeftW / 2, D / 2 - T / 2, fLeftW, T);             // front wall, left of door
   wallSeg(doorX + doorW / 2 + fRightW / 2, D / 2 - T / 2, fRightW, T); // front wall, right of door
   g.add(box(doorW, H - 2.35, T, wallMat, doorX, 2.35 + (H - 2.35) / 2, D / 2 - T / 2)); // lintel over door
-  // wooden floor + ceiling inside
+  // wooden floor + ceiling inside — interiors are grouped so they only render when you're near (performance)
+  const interior = new THREE.Group(); g.add(interior);
   const floorMat = new THREE.MeshStandardMaterial({ color: pick([0x9a7648, 0x8a6540, 0xa8825a]), roughness: 0.85 });
-  const floor = box(W - 0.3, 0.1, D - 0.3, floorMat, 0, 0.05, 0, false); g.add(floor);
-  g.add(box(W - 0.3, 0.12, D - 0.3, new THREE.MeshStandardMaterial({ color: 0xe6e0d2, roughness: 1 }), 0, H - 0.06, 0, false));
+  const floor = box(W - 0.3, 0.1, D - 0.3, floorMat, 0, 0.05, 0, false); interior.add(floor);
+  interior.add(box(W - 0.3, 0.12, D - 0.3, new THREE.MeshStandardMaterial({ color: 0xe6e0d2, roughness: 1 }), 0, H - 0.06, 0, false));
   const roof = pitchedRoof(W + 0.9, D + 1.1, rand(1.9, 2.7), roofMat);
   roof.position.y = H; g.add(roof);
   // chimney
@@ -270,57 +271,57 @@ function makeHouse(x, z, faceAngle, palette) {
   const fabricMat = new THREE.MeshStandardMaterial({ color: pick([0x7a4a3a, 0x3a5a74, 0x5a6b4a, 0x8a7a5a]), roughness: 1 });
   // rug
   const rug = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 2.8), new THREE.MeshStandardMaterial({ color: pick([0x8a3232, 0x32486e, 0x6e5a32]), roughness: 1 }));
-  rug.rotation.x = -Math.PI / 2; rug.position.set(W / 4, 0.11, 0.35); rug.receiveShadow = true; g.add(rug);
+  rug.rotation.x = -Math.PI / 2; rug.position.set(W / 4, 0.11, 0.35); rug.receiveShadow = true; interior.add(rug);
   // kitchen counter + fridge along the back wall
-  g.add(box(3.4, 0.9, 0.7, new THREE.MeshStandardMaterial({ color: 0x9aa08e, roughness: 0.7 }), -W / 4, 0.45, -D / 2 + 0.62, false));
-  g.add(box(3.55, 0.07, 0.82, new THREE.MeshStandardMaterial({ color: 0xd8d2c2, roughness: 0.4 }), -W / 4, 0.94, -D / 2 + 0.62, false));
-  g.add(box(0.95, 1.9, 0.8, new THREE.MeshStandardMaterial({ color: 0xc4c8cc, roughness: 0.35, metalness: 0.5 }), -W / 2 + 0.85, 0.95, -D / 2 + 0.68, false));
+  interior.add(box(3.4, 0.9, 0.7, new THREE.MeshStandardMaterial({ color: 0x9aa08e, roughness: 0.7 }), -W / 4, 0.45, -D / 2 + 0.62, false));
+  interior.add(box(3.55, 0.07, 0.82, new THREE.MeshStandardMaterial({ color: 0xd8d2c2, roughness: 0.4 }), -W / 4, 0.94, -D / 2 + 0.62, false));
+  interior.add(box(0.95, 1.9, 0.8, new THREE.MeshStandardMaterial({ color: 0xc4c8cc, roughness: 0.35, metalness: 0.5 }), -W / 2 + 0.85, 0.95, -D / 2 + 0.68, false));
   addFurn(-W / 4 - 0.9, -D / 2 + 0.62, 0.9); addFurn(-W / 4 + 0.9, -D / 2 + 0.62, 0.9); addFurn(-W / 2 + 0.85, -D / 2 + 0.68, 0.7);
   // dining table + chairs
-  g.add(box(1.9, 0.08, 1.05, woodMat, -0.8, 0.74, 0.7, false));
-  g.add(box(0.2, 0.7, 0.2, woodMat, -0.8, 0.37, 0.7, false));
+  interior.add(box(1.9, 0.08, 1.05, woodMat, -0.8, 0.74, 0.7, false));
+  interior.add(box(0.2, 0.7, 0.2, woodMat, -0.8, 0.37, 0.7, false));
   for (const s of [-1, 1]) {
-    g.add(box(0.52, 0.06, 0.5, woodMat, -0.8, 0.47, 0.7 + s * 0.85, false));
-    g.add(box(0.52, 0.55, 0.07, woodMat, -0.8, 0.78, 0.7 + s * 1.08, false));
+    interior.add(box(0.52, 0.06, 0.5, woodMat, -0.8, 0.47, 0.7 + s * 0.85, false));
+    interior.add(box(0.52, 0.55, 0.07, woodMat, -0.8, 0.78, 0.7 + s * 1.08, false));
   }
   addFurn(-0.8, 0.7, 1.05);
   // sofa facing the TV
   const sofaX = W / 4, sofaZ = 1.15;
-  g.add(box(2.5, 0.55, 0.95, fabricMat, sofaX, 0.42, sofaZ, false));
-  g.add(box(2.5, 0.85, 0.22, fabricMat, sofaX, 0.86, sofaZ + 0.42, false));
-  for (const s of [-1, 1]) g.add(box(0.24, 0.62, 0.95, fabricMat, sofaX + s * 1.16, 0.66, sofaZ, false));
+  interior.add(box(2.5, 0.55, 0.95, fabricMat, sofaX, 0.42, sofaZ, false));
+  interior.add(box(2.5, 0.85, 0.22, fabricMat, sofaX, 0.86, sofaZ + 0.42, false));
+  for (const s of [-1, 1]) interior.add(box(0.24, 0.62, 0.95, fabricMat, sofaX + s * 1.16, 0.66, sofaZ, false));
   addFurn(sofaX, sofaZ, 1.45);
   // coffee table + TV stand with a glowing screen
-  g.add(box(1.35, 0.07, 0.62, woodMat, sofaX, 0.42, sofaZ - 1.25, false));
-  g.add(box(1.9, 0.55, 0.45, woodMat, sofaX, 0.28, -D / 2 + 0.5, false));
+  interior.add(box(1.35, 0.07, 0.62, woodMat, sofaX, 0.42, sofaZ - 1.25, false));
+  interior.add(box(1.9, 0.55, 0.45, woodMat, sofaX, 0.28, -D / 2 + 0.5, false));
   const tvScreen = box(1.7, 0.95, 0.06, new THREE.MeshStandardMaterial({ color: 0x24384c, emissive: pick([0x3a6ea8, 0xa85a3a, 0x4a8a6a]), emissiveIntensity: 0.9, roughness: 0.3 }), sofaX, 1.18, -D / 2 + 0.55, false);
-  g.add(tvScreen);
+  interior.add(tvScreen);
   addFurn(sofaX, sofaZ - 1.25, 0.75); addFurn(sofaX, -D / 2 + 0.5, 1.1);
   // bed with blanket + pillow
   const bedX = -W / 2 + 1.3, bedZ = 1.25;
-  g.add(box(1.7, 0.35, 2.25, woodMat, bedX, 0.2, bedZ, false));
-  g.add(box(1.55, 0.28, 2.05, new THREE.MeshStandardMaterial({ color: 0xe8e2d2, roughness: 1 }), bedX, 0.5, bedZ, false));
-  g.add(box(1.6, 0.1, 1.35, new THREE.MeshStandardMaterial({ color: pick([0x5a7a9e, 0x9e5a5a, 0x6b8a5a]), roughness: 1 }), bedX, 0.66, bedZ + 0.32, false));
-  g.add(box(0.95, 0.13, 0.45, M.whitePaint, bedX, 0.67, bedZ - 0.72, false));
-  g.add(box(1.7, 0.95, 0.1, woodMat, bedX, 0.68, bedZ - 1.16, false));
+  interior.add(box(1.7, 0.35, 2.25, woodMat, bedX, 0.2, bedZ, false));
+  interior.add(box(1.55, 0.28, 2.05, new THREE.MeshStandardMaterial({ color: 0xe8e2d2, roughness: 1 }), bedX, 0.5, bedZ, false));
+  interior.add(box(1.6, 0.1, 1.35, new THREE.MeshStandardMaterial({ color: pick([0x5a7a9e, 0x9e5a5a, 0x6b8a5a]), roughness: 1 }), bedX, 0.66, bedZ + 0.32, false));
+  interior.add(box(0.95, 0.13, 0.45, M.whitePaint, bedX, 0.67, bedZ - 0.72, false));
+  interior.add(box(1.7, 0.95, 0.1, woodMat, bedX, 0.68, bedZ - 1.16, false));
   addFurn(bedX, bedZ, 1.3);
   // bookshelf on the right wall + floor lamp + plant by the door
-  g.add(box(0.38, 1.95, 2.3, woodMat, W / 2 - 0.42, 0.98, -1.1, false));
-  for (let i = 0; i < 3; i++) g.add(box(0.1, 0.34, 2.0, new THREE.MeshStandardMaterial({ color: pick([0x8a4a3a, 0x3a5a8a, 0x6b7a4a, 0xb08a3a]), roughness: 0.9 }), W / 2 - 0.66, 0.55 + i * 0.55, -1.1, false));
+  interior.add(box(0.38, 1.95, 2.3, woodMat, W / 2 - 0.42, 0.98, -1.1, false));
+  for (let i = 0; i < 3; i++) interior.add(box(0.1, 0.34, 2.0, new THREE.MeshStandardMaterial({ color: pick([0x8a4a3a, 0x3a5a8a, 0x6b7a4a, 0xb08a3a]), roughness: 0.9 }), W / 2 - 0.66, 0.55 + i * 0.55, -1.1, false));
   addFurn(W / 2 - 0.42, -1.1, 1.15);
   const lampPole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.06, 1.6, 8), M.darkMetal);
-  lampPole.position.set(sofaX + 1.75, 0.8, sofaZ + 0.5); g.add(lampPole);
+  lampPole.position.set(sofaX + 1.75, 0.8, sofaZ + 0.5); interior.add(lampPole);
   const shade = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.3, 0.32, 10), new THREE.MeshStandardMaterial({ color: 0xf0dfba, emissive: 0xffc978, emissiveIntensity: 0.8 }));
-  shade.position.set(sofaX + 1.75, 1.68, sofaZ + 0.5); g.add(shade);
+  shade.position.set(sofaX + 1.75, 1.68, sofaZ + 0.5); interior.add(shade);
   addFurn(sofaX + 1.75, sofaZ + 0.5, 0.35);
   const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.3, 0.42, 9), new THREE.MeshStandardMaterial({ color: 0xa85f3c, roughness: 1 }));
-  pot.position.set(doorX + 1.5, 0.21, D / 2 - 0.85); g.add(pot);
+  pot.position.set(doorX + 1.5, 0.21, D / 2 - 0.85); interior.add(pot);
   const plantTop = new THREE.Mesh(new THREE.SphereGeometry(0.42, 8, 7), M.hedge);
-  plantTop.position.set(doorX + 1.5, 0.85, D / 2 - 0.85); g.add(plantTop);
+  plantTop.position.set(doorX + 1.5, 0.85, D / 2 - 0.85); interior.add(plantTop);
   addFurn(doorX + 1.5, D / 2 - 0.85, 0.45);
   // warm light, switched on only when you're inside
   const insideLight = new THREE.PointLight(0xffd9a0, 0, 14, 1.5);
-  insideLight.position.set(0, 2.7, 0); g.add(insideLight);
+  insideLight.position.set(0, 2.7, 0); interior.add(insideLight);
 
   // bushes + mailbox + trash bin
   for (let i = 0; i < 3; i++) {
@@ -369,7 +370,7 @@ function makeHouse(x, z, faceAngle, palette) {
 
   return {
     x, z, faceAngle, D,
-    door: doorWorld, doorPivot, insideLight, bounds, doorManual: false,
+    door: doorWorld, doorPivot, insideLight, bounds, doorManual: false, interior,
     getDoorOpen: () => doorOpenAmt,
     setDoorOpen: v => { doorOpenAmt = v; doorPivot.rotation.y = v * 1.85; },
   };
@@ -1384,7 +1385,11 @@ function updatePrompt() {
 /* ---------- house doors + interior lights ---------- */
 function updateHouseDoors(dt) {
   const fp = driving ? null : playerPerson.group.position;
+  const focus = driving ? currentCar.group.position : fp;
   for (const h of houseLots) {
+    // only render the furniture when you're near this house (keeps the game fast)
+    const fdx = focus.x - h.x, fdz = focus.z - h.z;
+    h.interior.visible = fdx * fdx + fdz * fdz < 32 * 32;
     let target = h.doorManual ? 1 : 0; // doors open/close with G
     const cur = h.getDoorOpen();
     if (Math.abs(cur - target) > 0.005) h.setDoorOpen(lerp(cur, target, 1 - Math.exp(-6 * dt)));
@@ -1633,9 +1638,10 @@ function loop(now) {
     } else {
       updateFoot(dt); // on-foot camera yaw is driven directly by drag/arrows — steady, no momentum
     }
-    updateTraffic(dt, elapsed);
+    // guards: a glitch in traffic/doors must never freeze the whole game
+    try { updateTraffic(dt, elapsed); } catch (e) { if (!window.__trafficErr) { window.__trafficErr = 1; console.error('traffic update failed', e); } }
     updatePedestrians(dt);
-    updateHouseDoors(dt);
+    try { updateHouseDoors(dt); } catch (e) { if (!window.__houseErr) { window.__houseErr = 1; console.error('house update failed', e); } }
   }
 
   // particles
