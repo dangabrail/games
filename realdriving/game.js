@@ -631,6 +631,7 @@ function makeCarMesh(type, colorHex) {
 function spawnCar(type, color, x, z, heading) {
   const mesh = makeCarMesh(type, color);
   mesh.group.position.set(x, 0, z);
+  mesh.group.rotation.order = 'YXZ'; // yaw first, then pitch/roll — so the body can lean like a real car
   mesh.group.rotation.y = heading;
   scene.add(mesh.group);
   return {
@@ -993,6 +994,12 @@ function updateDriving(dt) {
     car.heading += (steer * fwdSpeed / (spec.len * 0.62)) * dt * 0.55;
   }
   car.group.rotation.y = car.heading;
+  // body lean ("heel") in corners + pitch under acceleration/braking, wheels already steer below
+  const speedRatio = clamp(Math.abs(fwdSpeed) / spec.maxSpeed, 0, 1);
+  const targetRoll = car.steerVis * speedRatio * 0.5;
+  const targetPitch = (gas ? -0.018 : 0) + (brakeKey && fwdSpeed > 1 ? 0.022 : 0);
+  car.group.rotation.z = lerp(car.group.rotation.z || 0, targetRoll, 1 - Math.exp(-6 * dt));
+  car.group.rotation.x = lerp(car.group.rotation.x || 0, targetPitch, 1 - Math.exp(-6 * dt));
 
   // integrate
   car.group.position.addScaledVector(car.vel, dt);
@@ -1119,8 +1126,8 @@ function registerCrash(car, hit, fwdSpeed, atPos) {
 function updateFoot(dt) {
   const person = playerPerson;
   const gp = person.group.position;
-  const moveX = (keys['KeyD'] ? 1 : 0) - (keys['KeyA'] ? 1 : 0);
-  const moveZ = (keys['KeyS'] ? 1 : 0) - (keys['KeyW'] ? 1 : 0);
+  const moveX = ((keys['KeyD'] || keys['ArrowRight']) ? 1 : 0) - ((keys['KeyA'] || keys['ArrowLeft']) ? 1 : 0);
+  const moveZ = ((keys['KeyS'] || keys['ArrowDown']) ? 1 : 0) - ((keys['KeyW'] || keys['ArrowUp']) ? 1 : 0);
   // camera-relative movement: camYaw is the direction the camera looks
   const fwdX = Math.sin(camYaw), fwdZ = Math.cos(camYaw);
   const rightX = -Math.cos(camYaw), rightZ = Math.sin(camYaw);
@@ -1135,9 +1142,7 @@ function updateFoot(dt) {
     person.group.rotation.y = Math.atan2(mx, mz);
     walkPhase += dt * (running ? 11 : 7.5);
   }
-  // arrow keys rotate the foot camera directly (no momentum — it stays where you put it)
-  if (keys['ArrowLeft']) camYaw += dt * 1.9;
-  if (keys['ArrowRight']) camYaw -= dt * 1.9;
+  // arrow keys move your guy too (↑↓←→ above); drag the mouse to look around
 
   // jump / gravity
   if (keys['Space'] && grounded) { personVelY = 4.6; grounded = false; }
