@@ -17,7 +17,7 @@ let cityIdx=0;
 const citySaved=[null,null];
 const pal1=['#bca98e','#9eb2ba','#b69d8e','#d0c3a8','#a2a8aa','#a7b1a0','#b0a4b5'],pal2=['#ffd9a0','#9fe3d0','#d3b8ff','#a5d8ff','#ffe9a8','#a8e6ff','#ffc4a3'];
 function curJobs(){return (cityIdx===1?jobs2:jobs)[mode]}
-const jobs={car:[['Food delivery',150],['Airport pickup',250],['Package delivery',350]],jet:[['Air patrol',150],['Airport transfer',250],['Supply flight',350]],ship:[['Harbor patrol',150],['Cargo delivery',250],['Coast guard mission',350]]};
+const jobs={car:[['Food delivery',150],['Airport pickup',250],['Package delivery',350]],jet:[['Air patrol',150],['Airport transfer',250],['Supply flight',350]],ship:[['Dock patrol',150],['Cargo delivery',250],['Coast guard mission',350]]};
 let mode='car',owned=[true,false,false,false,false],selected=0,gunUpgrade=0,shieldUpgrade=0,states={},keys={},clock=0,prev=0,muted=false,sirening=false,overlap=0,hubAirport=false,hubDock=false,hubIsland=false,dayDarkC=0,cockpit=false,bigMap=false,shiftFired=false,prevShiftDown=false,mouseFire=false,shieldKeyFired=false,trafficLevel=2,gameStarted=false,startMode='car',landingSwitch=false,engCtx=null,engCore=null,engGain=null,engFilter=null;
 const blocks=[];
 for(let i=0;i<12;i++)for(let j=0;j<10;j++)blocks.push({x:i*S+78,y:j*S+78,w:84,h:84,type:(i*7+j*3)%8});
