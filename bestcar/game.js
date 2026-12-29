@@ -13,7 +13,8 @@ const CARS=[
 ];
 const trafficColors=['#aab8c5','#c74b3f','#446f98','#6b8e6b','#d4a017','#e1ded2','#7a5fa0','#39424a'];
 let selected=0, started=false, muted=false, keys={}, engCtx=null, engOsc=null, engGain=null, engFilter=null;
-let speed=0, playerX=0, distM=0, steerVis=0, shake=0, passed=0, crashes=0, trafficT=1.2, frameN=0, statusT=0;
+let speed=0, playerX=0, distM=0, steerVis=0, shake=0, passed=0, crashes=0, trafficT=1.2, frameN=0, statusT=0, score=0, combo=0, nitro=100, nitroActive=false, paused=false, bestDist=0;
+try{ bestDist=+localStorage.getItem('bestcar_best')||0; }catch(e){}
 const objects=[], traffic=[], dust=[];
 const car=()=>CARS[selected];
 function poly(pts,color){g.fillStyle=color;g.beginPath();pts.forEach((q,i)=>i?g.lineTo(q[0],q[1]):g.moveTo(q[0],q[1]));g.closePath();g.fill()}
@@ -34,7 +35,7 @@ function selectCar(i){
  selected=i;
  document.querySelectorAll('.car-card').forEach((x,j)=>x.classList.toggle('active',j===i));
  const a=car();
- $('pickInfo').textContent=`You picked: ${a.name} — top speed ${a.top} km/h. Press Start engine & drive!`;
+ $('pickInfo').textContent=`You picked: ${a.name} — top speed ${a.top} km/h.${bestDist>0?` Best distance so far: ${(bestDist/1000).toFixed(2)} km.`:''} Press Start engine & drive!`;
 }
 selectCar(0);
 function startEngine(){
@@ -50,6 +51,9 @@ function startEngine(){
 $('startBtn').onclick=()=>{ $('garage').style.display='none'; started=true; startEngine(); $('status').textContent='Engine on! Press ↑ Gas (or W) and drive — dodge the traffic!'; c.focus(); };
 $('changeCar').onclick=()=>{ started=false; speed=0; $('garage').style.display='grid'; };
 $('soundBtn').onclick=e=>{ muted=!muted; e.target.textContent=muted?'Sound: off':'Sound: on'; e.target.setAttribute('aria-pressed',String(!muted)); };
+function resetRun(){ speed=0; playerX=0; distM=0; passed=0; crashes=0; score=0; combo=0; nitro=100; nitroActive=false; paused=false; traffic.length=0; dust.length=0; trafficT=1.2; $('status').textContent='New run! Press ↑ Gas (or W) to drive — Shift is nitro, skim past cars for near-miss points!'; }
+$('resetBtn').onclick=()=>{ resetRun(); c.focus(); };
+window.addEventListener('keydown',e=>{ if(!started) return; if(e.code==='KeyP'||e.code==='Escape'){ paused=!paused; $('status').textContent=paused?'Paused — press P to resume driving.':'Resumed — drive!'; } if(e.code==='KeyR') resetRun(); });
 
 window.addEventListener('keydown',e=>{ keys[e.code]=true; if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code)) e.preventDefault(); });
 window.addEventListener('keyup',e=>{ keys[e.code]=false; });
@@ -72,7 +76,7 @@ function spawnObject(z){
 }
 for(let i=0;i<14;i++) spawnObject(20+i*16);
 function spawnTraffic(){
- traffic.push({z:VIEW, x:[-.55,0,.55][Math.floor(Math.random()*3)]+rnd(-.08,.08), speed:rnd(75,170), color:trafficColors[Math.floor(Math.random()*trafficColors.length)], hit:false, counted:false});
+ traffic.push({z:VIEW, x:[-.55,0,.55][Math.floor(Math.random()*3)]+rnd(-.08,.08), speed:rnd(75,170), color:trafficColors[Math.floor(Math.random()*trafficColors.length)], kind:Math.random()<.22?'truck':'car', hit:false, counted:false});
 }
 
 function update(dt){
@@ -83,14 +87,21 @@ function update(dt){
  playerX+=steer*dt*1.55*a.grip*moving;
  playerX-=curveNow()*(speed/a.top)*dt*.5;
  playerX=clamp(playerX,-2.1,2.1);
+ const wantNitro=keys.ShiftLeft||keys.ShiftRight;
+ nitroActive=!!(wantNitro&&nitro>0&&speed>8);
  if(keys.ArrowUp||keys.KeyW) speed+=a.accel*dt*(1-.72*speed/a.top);
+ if(nitroActive){ nitro=Math.max(0,nitro-dt*34); speed+=(a.accel*.9+75)*dt*(1-.5*speed/(a.top*1.45)); }
+ else nitro=Math.min(100,nitro+dt*11);
  if(keys.ArrowDown||keys.KeyS) speed-=175*dt;
  speed-=(10+speed*.012)*dt;
+ if(!nitroActive&&speed>a.top) speed-=85*dt;
+ if(nitroActive&&Math.random()<.85){ const px=cxOf(1)+playerX*hwOf(1)*.98; dust.push({x:px+rnd(-46,46),y:Hc-38,vx:rnd(-.3,.3),vy:rnd(1.5,3.2),life:rnd(10,20),max:20,r:rnd(4,9),hot:true}); }
  const offroad=Math.abs(playerX)>1.02;
  if(offroad&&speed>0) speed-=55*dt;
- speed=clamp(speed,0,a.top);
+ speed=clamp(speed,0,a.top*1.45);
  const ms=speed/3.6;
  distM+=ms*dt;
+ if(distM>bestDist+25){ bestDist=Math.floor(distM); try{ localStorage.setItem('bestcar_best',String(bestDist)); }catch(e){} }
  if(offroad&&speed>25&&Math.random()<.55) dust.push({x:Wc/2+playerX*300+rnd(-40,40), y:Hc-58, vx:rnd(-.4,.4), vy:rnd(-1.1,-.3), life:rnd(16,30), max:30, r:rnd(3,7)});
  for(let i=objects.length-1;i>=0;i--){ objects[i].z-=ms*dt; if(objects[i].z<-6) objects.splice(i,1); }
  while(objects.length<16) spawnObject();
@@ -98,9 +109,10 @@ function update(dt){
  if(trafficT<=0){ if(speed>25&&traffic.length<7) spawnTraffic(); trafficT=Math.max(.6, 1.5+Math.random()*1.7-speed/a.top); }
  for(let i=traffic.length-1;i>=0;i--){
   const t=traffic[i]; t.z-=(speed-t.speed)/3.6*dt;
-  if(!t.counted&&t.z<3){ t.counted=true; if(!t.hit){ passed++; } }
-  if(!t.hit&&t.z<8&&t.z>-6&&Math.abs(playerX-t.x)<.33){
-   t.hit=true; speed=Math.min(speed,t.speed*.55); shake=16; crashes++; statusT=3;
+  const tw=t.kind==='truck'?.42:.33;
+  if(!t.counted&&t.z<3){ t.counted=true; if(!t.hit){ passed++; const gap=Math.abs(playerX-t.x); if(gap<.55){ combo++; const pts=100*combo+(t.kind==='truck'?50:0); score+=pts; statusT=2.5; $('status').textContent=`Near miss! +${pts} points (combo x${combo}) — skim past cars for big score!`; } else { combo=0; score+=25; } } }
+  if(!t.hit&&t.z<8&&t.z>-6&&Math.abs(playerX-t.x)<tw){
+   t.hit=true; combo=0; speed=Math.min(speed,t.speed*.55); shake=16; crashes++; statusT=3;
    $('status').textContent='Crash! You clipped a car — slow down, steer around traffic, and watch your speed.';
   }
   if(t.z<-25||t.z>VIEW+50) traffic.splice(i,1);
@@ -111,13 +123,19 @@ function update(dt){
  if(offroad&&speed>20&&statusT<=0) $('status').textContent='Off the road! Grass slows you down — steer back onto the highway for top speed.';
 }
 
-function drawCarRear(cx,baseY,w,color,tilt){
+function drawCarRear(cx,baseY,w,color,tilt,kind){
  const h=w*.46;
  g.save(); g.translate(cx,baseY); g.rotate(tilt||0);
  ell(0,0,w*.52,h*.15,'rgba(0,0,0,.35)');
  g.fillStyle='#14181c'; g.fillRect(-w/2,-h*.3,w*.15,h*.3); g.fillRect(w/2-w*.15,-h*.3,w*.15,h*.3);
- rr(-w*.33,-h*1.3,w*.66,h*.55,w*.1,color);
- rr(-w*.27,-h*1.21,w*.54,h*.36,w*.07,'#bcd8e8');
+ if(kind==='truck'){
+  rr(-w*.46,-h*1.88,w*.92,h*1.24,w*.05,'#e6ebef');
+  rr(-w*.46,-h*1.88,w*.92,h*.24,w*.05,color);
+  g.strokeStyle='rgba(57,66,74,.55)'; g.lineWidth=Math.max(1,w*.012); g.beginPath(); g.moveTo(0,-h*1.8); g.lineTo(0,-h*.66); g.stroke();
+ }else{
+  rr(-w*.33,-h*1.3,w*.66,h*.55,w*.1,color);
+  rr(-w*.27,-h*1.21,w*.54,h*.36,w*.07,'#bcd8e8');
+ }
  rr(-w/2,-h*.74,w,h*.74,w*.08,color);
  rr(-w/2,-h*.26,w,h*.26,w*.06,'rgba(0,0,0,.22)');
  rr(-w*.37,-h*.6,w*.16,h*.14,2,'#ff3b30'); rr(w*.21,-h*.6,w*.16,h*.14,2,'#ff3b30');
@@ -152,7 +170,7 @@ function drawObject(o){
 function drawTrafficCar(t){
  const tt=clamp(1-t.z/VIEW,0,1); if(tt<=0.01) return;
  const y=yOf(tt), x=cxOf(tt)+t.x*hwOf(tt), w=8+150*Math.pow(tt,1.6);
- drawCarRear(x,y+3,w,t.color,0);
+ drawCarRear(x,y+3,w,t.color,0,t.kind);
 }
 function draw(){
  g.save();
@@ -193,21 +211,24 @@ function draw(){
  // Player car (chase view)
  const pcx=cxOf(1)+playerX*hwOf(1)*.98;
  drawCarRear(pcx,Hc-96,215,car().color,steerVis*.045);
- for(const p of dust){ g.globalAlpha=clamp(p.life/p.max,0,1)*.5; ell(p.x,p.y,p.r,p.r*.7,'#b09a72'); }
+ for(const p of dust){ g.globalAlpha=clamp(p.life/p.max,0,1)*.5; ell(p.x,p.y,p.r,p.r*.7,p.hot?'#ff8c3b':'#b09a72'); }
  g.globalAlpha=1;
+ if(nitroActive||speed/car().top>.88){ g.strokeStyle='rgba(255,255,255,.22)'; g.lineWidth=3; for(let i=0;i<7;i++){ const ly=90+((i*83+frameN*16)%330), ln=60+((i*37)%70); g.beginPath(); if(i%2){ g.moveTo(Wc-24-ln,ly); g.lineTo(Wc-24,ly); }else{ g.moveTo(24,ly); g.lineTo(24+ln,ly); } g.stroke(); } }
+ if(paused){ g.fillStyle='rgba(8,14,20,.55)'; g.fillRect(0,0,Wc,Hc); g.fillStyle='#fff'; g.font='bold 42px Arial'; g.textAlign='center'; g.fillText('PAUSED',Wc/2,Hc/2); g.font='16px Arial'; g.fillText('Press P to resume driving',Wc/2,Hc/2+34); g.textAlign='left'; }
  g.restore();
  drawDash();
 }
 function drawDash(){
  // Trip computer (bottom left)
- rr(14,Hc-88,222,72,8,'rgba(10,16,22,.82)');
+ rr(14,Hc-114,236,98,8,'rgba(10,16,22,.82)');
  g.fillStyle='#aee1ff'; g.font='bold 13px Arial'; g.textAlign='left';
- g.fillText(`Distance ${(distM/1000).toFixed(2)} km`,26,Hc-62);
+ g.fillText(`Distance ${(distM/1000).toFixed(2)} km`,26,Hc-90);
  g.fillStyle='#dfe9f2';
- g.fillText(`Cars passed: ${passed}`,26,Hc-42);
+ g.fillText(`Best: ${(bestDist/1000).toFixed(2)} km`,26,Hc-68);
+ g.fillText(`Score: ${score} · Passed: ${passed}`,26,Hc-46);
  g.fillText(`Crashes: ${crashes}`,26,Hc-24);
  // Speedometer (bottom right)
- const sx=Wc-108, sy=Hc-104, r=90, frac=clamp(speed/car().top,0,1), a0=Math.PI*.75, sweep=Math.PI*1.5;
+ const sx=Wc-108, sy=Hc-104, r=90, frac=clamp(speed/(car().top*(nitroActive?1.45:1)),0,1), a0=Math.PI*.75, sweep=Math.PI*1.5;
  g.fillStyle='rgba(10,16,22,.85)'; g.beginPath(); g.arc(sx,sy,r,0,TAU); g.fill();
  g.strokeStyle='#62717d'; g.lineWidth=3; g.beginPath(); g.arc(sx,sy,r,0,TAU); g.stroke();
  g.strokeStyle='#8fa3b0'; g.lineWidth=2;
@@ -218,20 +239,22 @@ function drawDash(){
  g.textAlign='center'; g.fillStyle='#aee1ff'; g.font='bold 12px Arial'; g.fillText(car().name,sx,sy-38);
  g.fillStyle='#fff'; g.font='bold 30px Arial'; g.fillText(Math.round(speed),sx,sy+34);
  g.font='11px Arial'; g.fillStyle='#aab3c5'; g.fillText('km/h',sx,sy+52);
+ g.fillStyle='#aee1ff'; g.font='bold 9px Arial'; g.fillText('NITRO',sx,sy+63);
+ const bw=r*1.15; rr(sx-bw/2,sy+67,bw,8,4,'#101820'); rr(sx-bw/2,sy+67,bw*clamp(nitro/100,0,1),8,4,nitroActive?'#ff8c3b':'#58b5e5');
  g.textAlign='left';
 }
 let prevTs=0;
 function frame(ts){
  requestAnimationFrame(frame);
  const dt=prevTs?clamp((ts-prevTs)/1000,0,.05):.016; prevTs=ts;
- if(started) update(dt);
+ if(started&&!paused) update(dt);
  draw();
  frameN++;
- if(frameN%8===0) $('hud').textContent=`${car().name} · ${Math.round(speed)} km/h · ${(distM/1000).toFixed(2)} km · Passed ${passed} · Crashes ${crashes}`;
+ if(frameN%8===0) $('hud').textContent=`${car().name} · ${Math.round(speed)} km/h · ${(distM/1000).toFixed(2)} km · Score ${score} · Passed ${passed} · Crashes ${crashes} · Best ${(bestDist/1000).toFixed(2)} km`;
  if(engOsc&&engCtx){
   const frac=speed/car().top;
   engOsc.frequency.setTargetAtTime(52+frac*260+((keys.ArrowUp||keys.KeyW)?18:0), engCtx.currentTime, .08);
-  engGain.gain.setTargetAtTime(muted||!started?0:.032+frac*.04, engCtx.currentTime, .1);
+  engGain.gain.setTargetAtTime(muted||!started||paused?0:.032+frac*.04, engCtx.currentTime, .1);
  }
 }
 requestAnimationFrame(frame);
