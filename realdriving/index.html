@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Real Streets 3D — Everyday Driving</title>
+<meta name="description" content="A realistic 3D driving game: everyday cars, real houses, traffic, crashing, and getting out to walk around. No nitro.">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.min.js" } }
+</script>
+</head>
+<body>
+<div id="app">
+  <canvas id="game" tabindex="0" aria-label="Real Streets 3D game"></canvas>
+
+  <div id="hud" class="hidden">
+    <div id="topbar">
+      <div class="brand"><strong>Real Streets 3D</strong><span id="modeVal">🚗 Driving</span></div>
+      <div id="topbtns">
+        <button id="helpBtn" type="button">? Help</button>
+        <button id="soundBtn" type="button" aria-pressed="true">🔊 Sound</button>
+        <button id="resetBtn" type="button">↺ Reset car</button>
+      </div>
+    </div>
+
+    <canvas id="minimap" width="160" height="160" aria-label="Map"></canvas>
+
+    <div id="dash">
+      <div id="speed"><span id="speedVal">0</span><small>km/h</small></div>
+      <div id="gearVal">D</div>
+      <div id="damageWrap"><label>Damage <span id="damagePct">0%</span></label>
+        <div id="damageBar"><div id="damageFill"></div></div>
+        <div id="carName">Everyday sedan</div>
+      </div>
+    </div>
+
+    <div id="prompt" class="hidden"></div>
+    <div id="msg" role="status"></div>
+
+    <div id="touch" aria-hidden="true">
+      <div class="tleft">
+        <button data-tk="left" type="button">◀</button>
+        <button data-tk="right" type="button">▶</button>
+      </div>
+      <div class="tright">
+        <button data-tk="brake" type="button">▼</button>
+        <button data-tk="gas" type="button">▲</button>
+        <button data-tk="enter" id="touchEnter" type="button">E</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="help" class="hidden">
+    <div class="card">
+      <h2>How to play</h2>
+      <ul>
+        <li><b>W A S D / arrows</b> — drive (in the car) or walk (on foot). Camera follows behind you.</li>
+        <li><b>E</b> — get out of your car / get into a car nearby. Walk up to any parked car to drive it.</li>
+        <li><b>Tap A</b> — flip the camera to the front of your car (tap again for chase view). Hold A or ← to steer left.</li>
+        <li><b>G</b> — at a front door on foot, press G to open/close it and walk in. You start in the driveway of the house with the HOME sign — get out and walk straight in.</li>
+        <li><b>Police</b> — hit a police car and they come after you. Outrun them (get 55m away for 6 seconds) or reset to lose them.</li>
+        <li><b>Space</b> — handbrake while driving, jump while walking.</li>
+        <li><b>Shift</b> — run while walking.</li>
+        <li><b>C</b> — change camera (chase / far / hood).</li>
+        <li><b>Drag mouse</b> or <b>← →</b> on foot — look around.</li>
+        <li><b>H</b> horn · <b>R</b> repair your car while parked on foot · <b>M</b> mute.</li>
+      </ul>
+      <p>Drive like it's real: brake for corners, watch for traffic, and don't hit the houses — crashes damage your car, make smoke, and slow you down. Grass and dirt slow you right down too. <b>There is no nitro.</b></p>
+      <button id="helpClose" type="button">Back to driving</button>
+    </div>
+  </div>
+
+  <div id="start">
+    <div class="card start-card">
+      <h1>Real Streets 3D</h1>
+      <p class="sub">Just driving. Real houses, real traffic, real crashes — and everyday cars like the ones you see every day.</p>
+      <div class="cars-row"><span>🚗 Sedan</span><span>🚙 SUV</span><span>🛻 Pickup</span><span>🚐 Van</span><span>🚕 Taxi</span><span>🚓 Police</span></div>
+      <ul class="controls-list">
+        <li><b>WASD / arrows</b> drive & walk</li>
+        <li><b>E</b> get out / get in</li>
+        <li><b>Space</b> handbrake · jump</li>
+        <li><b>Tap A</b> front camera</li>
+        <li><b>G</b> open house door</li>
+        <li><b>C</b> camera · <b>Shift</b> run</li>
+        <li><b>Drag mouse</b> look around</li>
+      </ul>
+      <p class="nonitro">No nitro. No weapons. Just the street.</p>
+      <button id="playBtn" type="button">Start driving</button>
+      <p class="version">Version <span id="version">0.11.0</span></p>
+    </div>
+  </div>
+</div>
+<script type="module" src="game.js?v=16"></script>
+<script>
+  fetch('../VERSION?t=' + Date.now(), { cache: 'no-store' })
+    .then(function (r) { return r.text(); })
+    .then(function (v) { v = v.trim(); if (v) document.getElementById('version').textContent = v; })
+    .catch(function () {});
+</script>
+</body>
+</html>

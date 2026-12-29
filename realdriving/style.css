@@ -1,0 +1,58 @@
+:root { color-scheme: dark; --panel: rgba(13,17,26,.78); --line: rgba(255,255,255,.16); --accent: #ffb340; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #0c0f14; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: #eef1f6; }
+#app { position: fixed; inset: 0; }
+#game { display: block; width: 100%; height: 100%; touch-action: none; outline: none; cursor: grab; }
+#game:active { cursor: grabbing; }
+.hidden { display: none !important; }
+
+/* HUD */
+#topbar { position: absolute; top: 10px; left: 12px; right: 12px; display: flex; justify-content: space-between; align-items: flex-start; pointer-events: none; gap: 8px; }
+.brand { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; backdrop-filter: blur(6px); }
+.brand strong { display: block; font-size: 1rem; letter-spacing: .02em; }
+.brand span { display: block; font-size: .82rem; color: #ffd9a0; margin-top: 2px; }
+#topbtns { pointer-events: auto; display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+#topbtns button, .card button { background: #1c2433; color: #eef1f6; border: 1px solid var(--line); border-radius: 9px; padding: 7px 11px; font-size: .85rem; cursor: pointer; }
+#topbtns button:hover, .card button:hover { border-color: var(--accent); }
+
+#minimap { position: absolute; top: 74px; right: 12px; width: 150px; height: 150px; border-radius: 14px; border: 1px solid var(--line); background: rgba(10,14,20,.7); }
+
+#dash { position: absolute; right: 14px; bottom: 14px; display: flex; align-items: flex-end; gap: 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 10px 16px; backdrop-filter: blur(6px); min-width: 230px; }
+#speed { line-height: 1; }
+#speedVal { font-size: 2.5rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+#speed small { color: #aab3c5; margin-left: 4px; }
+#gearVal { font-size: 1.3rem; font-weight: 800; color: var(--accent); border: 1px solid var(--line); border-radius: 9px; padding: 3px 9px; }
+#damageWrap label { font-size: .75rem; color: #aab3c5; display: flex; justify-content: space-between; gap: 10px; }
+#damageBar { width: 110px; height: 9px; border-radius: 5px; background: #2a3140; margin-top: 3px; overflow: hidden; }
+#damageFill { height: 100%; width: 0%; background: #e5484d; transition: width .2s; }
+#carName { font-size: .78rem; color: #c8d0de; margin-top: 4px; white-space: nowrap; }
+
+#prompt { position: absolute; left: 50%; bottom: 15%; transform: translateX(-50%); background: var(--panel); border: 1px solid var(--accent); color: #fff; border-radius: 999px; padding: 9px 18px; font-weight: 700; font-size: .95rem; white-space: nowrap; }
+#msg { position: absolute; left: 50%; top: 12%; transform: translateX(-50%); font-weight: 800; font-size: 1.25rem; text-shadow: 0 2px 10px rgba(0,0,0,.8); opacity: 0; transition: opacity .25s; pointer-events: none; text-align: center; }
+#msg.show { opacity: 1; }
+
+/* Touch controls (shown on coarse pointers) */
+#touch { display: none; position: absolute; inset: auto 0 74px 0; justify-content: space-between; padding: 0 14px; pointer-events: none; }
+#touch button { pointer-events: auto; width: 58px; height: 58px; border-radius: 50%; font-size: 1.25rem; background: rgba(20,26,38,.75); color: #fff; border: 1px solid var(--line); touch-action: none; }
+#touch button.on { background: var(--accent); color: #111; }
+.tleft, .tright { display: flex; gap: 10px; }
+@media (pointer: coarse) { #touch { display: flex; } #minimap { width: 104px; height: 104px; top: 66px; } #dash { bottom: 8px; right: 8px; } }
+
+/* Overlays */
+#start, #help { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(5,8,13,.45); padding: 16px; z-index: 5; }
+.card { background: rgba(15,20,30,.94); border: 1px solid var(--line); border-radius: 20px; padding: 26px 28px; max-width: 560px; width: 100%; max-height: 90vh; overflow: auto; box-shadow: 0 24px 60px rgba(0,0,0,.5); }
+.start-card { text-align: center; }
+.start-card h1 { margin: 0 0 6px; font-size: clamp(1.9rem, 6vw, 2.9rem); }
+.start-card .sub { color: #aab3c5; margin: 0 0 14px; line-height: 1.5; }
+.cars-row { display: flex; flex-wrap: wrap; gap: 7px; justify-content: center; margin-bottom: 16px; }
+.cars-row span { background: #1c2433; border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px; font-size: .86rem; }
+.controls-list { list-style: none; padding: 0; margin: 0 auto 14px; display: grid; grid-template-columns: 1fr 1fr; gap: 7px; max-width: 440px; text-align: left; font-size: .9rem; color: #c8d0de; }
+.controls-list b { color: #fff; background: #2a3140; border-radius: 6px; padding: 1px 7px; margin-right: 4px; font-size: .82rem; }
+.nonitro { color: var(--accent); font-weight: 700; margin: 0 0 16px; }
+#playBtn { background: var(--accent); color: #161006; border: none; font-size: 1.15rem; font-weight: 800; padding: 14px 42px; border-radius: 999px; cursor: pointer; }
+#playBtn:hover { filter: brightness(1.1); }
+.version { color: #77839a; font-size: .8rem; margin: 14px 0 0; }
+.card h2 { margin-top: 0; }
+.card ul { line-height: 1.65; color: #c8d0de; }
+.card p { color: #aab3c5; line-height: 1.55; }
+#helpClose { background: var(--accent); color: #161006; font-weight: 700; border: none; }
