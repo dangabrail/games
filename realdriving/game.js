@@ -2109,22 +2109,7 @@ function updatePedestrians(dt) {
 
 /* ---------- 100% damage: 5 seconds to get out, then BOOM ---------- */
 /* ---------- B: bombs (5 carried, each reloads in 5 seconds) ---------- */
-function dropBomb(dir = 1) { // dir=1 forward (B), dir=-1 backward (Q)
-  if (bombStock < 1) {
-    const waitS = Math.max(1, Math.ceil((1 - bombStock) * 5));
-    showMsg(`⏳ Bomb reloading… next one in ${waitS}s`, 1400);
-    return;
-  }
-  bombStock -= 1;
-  const car = currentCar;
-  const isP = !!car.isPlane;
-  const fwd = new THREE.Vector3(Math.sin(car.heading), 0, Math.cos(car.heading));
-  const start = car.group.position.clone().addScaledVector(fwd, isP ? 0 : -dir * car.spec.len * 0.45);
-  start.y = car.group.position.y + (isP ? 1.0 : 0.6);
-  const vel = isP
-    ? fwd.clone().multiplyScalar((car._flySpeed || 0) + dir * 8).setY(car.vy || 0)
-    : car.vel.clone().multiplyScalar(0.3).addScaledVector(fwd, dir * 9); // thrown forward/backward with a lob
-  if (!isP) vel.y += 2.2;
+function spawnBombMesh(start, vel, fuseDelay) {
   const grp = new THREE.Group();
   const bodyM = new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 10),
     new THREE.MeshStandardMaterial({ color: 0x2e2e33, roughness: 0.5, metalness: 0.4 }));
@@ -2134,7 +2119,37 @@ function dropBomb(dir = 1) { // dir=1 forward (B), dir=-1 backward (Q)
   fuseTop.position.y = 0.5; grp.add(fuseTop);
   grp.position.copy(start);
   scene.add(grp);
-  bombs.push({ obj: grp, vel, spin: rand(4, 9), landed: false, fuseDelay: isP ? 0 : 2.0, topMat });
+  bombs.push({ obj: grp, vel, spin: rand(4, 9), landed: false, fuseDelay, topMat });
+}
+function dropBomb(dir = 1) { // dir=1 forward (B), dir=-1 backward (Q)
+  if (bombStock < 1) {
+    const waitS = Math.max(1, Math.ceil((1 - bombStock) * 5));
+    showMsg(`⏳ Bomb reloading… next one in ${waitS}s`, 1400);
+    return;
+  }
+  bombStock -= 1;
+  if (!driving) {
+    // on foot: lob it in the direction you're facing (B) or behind you (Q)
+    const gp = playerPerson.group.position;
+    const ry = playerPerson.group.rotation.y;
+    const fwdF = new THREE.Vector3(Math.sin(ry), 0, Math.cos(ry));
+    const startF = gp.clone().addScaledVector(fwdF, dir * 0.6); startF.y = gp.y + 1.4;
+    const velF = fwdF.clone().multiplyScalar(dir * 9); velF.y = 4.5;
+    spawnBombMesh(startF, velF, 1.2);
+    noiseBurst(0.1, 0.15, 2000);
+    showMsg('💣 Bomb away!', 900);
+    return;
+  }
+  const car = currentCar;
+  const isP = !!car.isPlane;
+  const fwd = new THREE.Vector3(Math.sin(car.heading), 0, Math.cos(car.heading));
+  const start = car.group.position.clone().addScaledVector(fwd, isP ? 0 : -dir * car.spec.len * 0.45);
+  start.y = car.group.position.y + (isP ? 1.0 : 0.6);
+  const vel = isP
+    ? fwd.clone().multiplyScalar((car._flySpeed || 0) + dir * 8).setY(car.vy || 0)
+    : car.vel.clone().multiplyScalar(0.3).addScaledVector(fwd, dir * 9); // thrown forward/backward with a lob
+  if (!isP) vel.y += 2.2;
+  spawnBombMesh(start, vel, isP ? 0 : 2.0);
   noiseBurst(0.1, 0.15, 1200);
   showMsg('💣 Bomb away!', 900);
 }
@@ -2613,7 +2628,7 @@ function updatePrompt() {
           : nearCar.damage > 0 ? ' · hold R to repair' : '');
     }
   } else {
-    text = 'Walk to a car, then press E to drive it';
+    text = 'Walk to a car (E) · B/Q bombs 💣';
   }
   if (text) { el.textContent = text; el.classList.remove('hidden'); }
   else el.classList.add('hidden');
@@ -2799,14 +2814,8 @@ window.addEventListener('keydown', e => {
   if (e.code === 'KeyE') toggleCar();
   if (e.code === 'KeyF') { if (driving) toggleCar(); else doPunch(); }
   if (e.code === 'KeyJ' && !driving) togglePickupThrow();
-  if (e.code === 'KeyB') {
-    if (driving) dropBomb(1);
-    else showMsg('💣 Bombs work from a vehicle — get in a car or the airplane, then press B (forward) or Q (backward)', 1800);
-  }
-  if (e.code === 'KeyQ') {
-    if (driving) dropBomb(-1);
-    else showMsg('💣 Bombs work from a vehicle — get in a car or the airplane, then press B (forward) or Q (backward)', 1800);
-  }
+  if (e.code === 'KeyB') dropBomb(1);
+  if (e.code === 'KeyQ') dropBomb(-1);
   if (e.code === 'KeyC') { camMode = (camMode + 1) % 4; if (camMode === 3) camFrontYaw = currentCar.heading; showMsg(['📷 Chase camera', '📷 Far camera', '📷 Hood camera', '📷 Front camera'][camMode], 1000); }
   if (e.code === 'KeyA' && driving) aDownAt = performance.now();
   if (e.code === 'KeyG' && !driving && nearDoor) {
