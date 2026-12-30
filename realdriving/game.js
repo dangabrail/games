@@ -104,8 +104,15 @@ const M = {
 };
 
 /* ---------- world layout ---------- */
-const WORLD = 122;                       // half-size of the neighbourhood
-const ROADS = [-90, -30, 30, 90];        // road centre lines (x and z)
+const WORLD = 182;                       // half-size of the (expanded) neighbourhood
+const ROADS = [-150, -90, -30, 30, 90, 150]; // road centre lines (x and z)
+const COUNTRY2_OX = 700;                 // second country sits 700m east across the ocean
+function clampToCountry(pos) {
+  const ox = pos.x > 380 ? COUNTRY2_OX : 0;
+  const half = ox ? 132 : WORLD;
+  pos.x = clamp(pos.x, ox - half + 1.5, ox + half - 1.5);
+  pos.z = clamp(pos.z, -half + 1.5, half - 1.5);
+}
 const ROAD_W = 14;
 const houseColliders = [];               // wall segments {minX,maxX,minZ,maxZ, name}
 const houseBounds = [];                  // whole-house footprints (minimap / inside checks)
@@ -133,8 +140,8 @@ function box(w, h, d, mat, x = 0, y = 0, z = 0, cast = true, recv = true) {
   ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true;
   scene.add(ground);
   // a dirt lot in one corner — the "dirty" bit
-  const dirt = new THREE.Mesh(new THREE.PlaneGeometry(46, 30), M.dirt);
-  dirt.rotation.x = -Math.PI / 2; dirt.position.set(-104, 0.02, 104); dirt.receiveShadow = true;
+  const dirt = new THREE.Mesh(new THREE.PlaneGeometry(34, 22), M.dirt);
+  dirt.rotation.x = -Math.PI / 2; dirt.position.set(-163, 0.02, 163); dirt.receiveShadow = true;
   scene.add(dirt);
 }
 
@@ -377,7 +384,7 @@ function makeHouse(x, z, faceAngle, palette) {
 }
 
 const houseLots = [];
-for (const bx of [-60, 0, 60]) for (const bz of [-60, 0, 60]) {
+for (const bx of [-120, -60, 0, 60, 120]) for (const bz of [-120, -60, 0, 60, 120]) {
   const lots = [
     { x: bx - 12, z: bz - 12, face: Math.PI },   // face -Z street
     { x: bx + 12, z: bz - 12, face: Math.PI },
@@ -420,7 +427,18 @@ fenceRun(-22, 18, 22, 18); fenceRun(-82, 42, -38, 42); fenceRun(38, 82, 82, 82);
 fenceRun(-42, -82, -42, -38); fenceRun(82, 38, 82, 82);
 
 /* ---------- trees, lamps, signs, hydrants, cones ---------- */
+// keep street furniture out of the roadway (incl. intersections & country 2)
+function clearOfRoads(x, z, margin = 2) {
+  const half = ROAD_W / 2 + margin;
+  if (x < 380) {
+    for (const r of ROADS) if (Math.abs(x - r) < half || Math.abs(z - r) < half) return false;
+  } else {
+    for (const r of [-60, 0, 60]) if (Math.abs(x - (COUNTRY2_OX + r)) < half || Math.abs(z - r) < half) return false;
+  }
+  return true;
+}
 function makeTree(x, z, autumn = false) {
+  if (!clearOfRoads(x, z, 2)) return;
   const g = new THREE.Group();
   const trunkH = rand(1.8, 2.8);
   const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.34, trunkH, 7), M.trunk);
@@ -441,7 +459,7 @@ for (const r of ROADS) for (let p = -WORLD + 10; p < WORLD - 6; p += rand(13, 22
   if (Math.random() < 0.45) makeTree(p + rand(-2, 2), r + side * (ROAD_W / 2 + 4.6), Math.random() < 0.22);
 }
 for (const lot of houseLots) if (Math.random() < 0.7) makeTree(lot.x + rand(-9, 9), lot.z + rand(-11, -7), Math.random() < 0.2);
-for (let i = 0; i < 7; i++) makeTree(rand(-112, -92), rand(92, 114), Math.random() < 0.3); // dirt lot scrub
+for (let i = 0; i < 7; i++) makeTree(rand(-174, -154), rand(154, 174), Math.random() < 0.3); // dirt lot scrub
 
 const trafficLights = [];
 function makeLamp(x, z, ry) {
@@ -477,8 +495,10 @@ for (const rx of ROADS) for (const rz of ROADS) {
   makeTrafficLight(rx + 8.2, rz - 8.2, Math.PI / 2, rand(0, 12));
   makeTrafficLight(rx - 8.2, rz + 8.2, -Math.PI / 2, rand(0, 12));
 }
-for (let i = 0; i < 8; i++) { // hydrants + mailboxes
-  const r = pick(ROADS), along = rand(-100, 100), side = pick([-1, 1]);
+for (let i = 0; i < 8; i++) { // hydrants + mailboxes (on the sidewalk, never in the road)
+  const r = pick(ROADS), side = pick([-1, 1]);
+  let along = rand(-100, 100), tries = 0;
+  while (!clearOfRoads(r + side * 8.6, along, 1) && tries++ < 8) along = rand(-100, 100);
   const hyd = new THREE.Group();
   const red = new THREE.MeshStandardMaterial({ color: pick([0xc0392b, 0xd8b23a, 0x2e6da4]), roughness: 0.5, metalness: 0.3 });
   const hb = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 0.66, 9), red); hb.position.y = 0.33; hb.castShadow = true; hyd.add(hb);
@@ -547,6 +567,7 @@ const CAR_TYPES = {
   van:    { label: 'Van', len: 4.9, wid: 1.95, h: 2.05, cabinH: 1.15, accel: 5.5, maxSpeed: 30, grip: 7 },
   taxi:   { label: 'Taxi', len: 4.6, wid: 1.85, h: 1.45, cabinH: 0.62, accel: 8, maxSpeed: 36, grip: 9 },
   police: { label: 'Police car', len: 4.7, wid: 1.9, h: 1.5, cabinH: 0.62, accel: 10, maxSpeed: 44, grip: 10 },
+  plane: { label: 'Airplane', len: 12, wid: 13, h: 3, cabinH: 0, accel: 10, maxSpeed: 65, grip: 0 },
 };
 const CAR_COLORS = [0xb8bcc2, 0xe8e6df, 0x2e2e33, 0x8a1f1f, 0x1f4d8a, 0x3a6b4f, 0x707a84, 0xd8b23a, 0x5a4632, 0x7a3a5c, 0x9aa2a8, 0x26436b];
 
@@ -635,11 +656,59 @@ function spawnCar(type, color, x, z, heading) {
   mesh.group.rotation.y = heading;
   scene.add(mesh.group);
   return {
-    ...mesh, type, heading,
+    ...mesh, type, heading, colorHex: color,
     vel: new THREE.Vector3(),
     damage: 0, driven: false,
     bump: new THREE.Vector3(), bumpDecay: 0,
     policePhase: rand(0, 6),
+  };
+}
+
+/* ---------- airplane (enter with E like a car, fly with W/S/A/D) ---------- */
+function spawnPlane(colorHex, x, z, heading) {
+  const g = new THREE.Group();
+  const paint = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.35, metalness: 0.45 });
+  const accent = new THREE.MeshStandardMaterial({ color: 0xb03a2e, roughness: 0.4, metalness: 0.3 });
+  const glassM = new THREE.MeshStandardMaterial({ color: 0x18242f, roughness: 0.08, metalness: 0.7 });
+  const darkM = new THREE.MeshStandardMaterial({ color: 0x22242a, roughness: 0.8 });
+  // fuselage (front = +Z)
+  const fus = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.8, 10.5, 14), paint);
+  fus.rotation.x = Math.PI / 2; fus.position.set(0, 1.45, 0); g.add(fus);
+  const nose = new THREE.Mesh(new THREE.ConeGeometry(0.95, 2.4, 14), accent);
+  nose.rotation.x = Math.PI / 2; nose.position.set(0, 1.45, 6.4); g.add(nose);
+  const tail = new THREE.Mesh(new THREE.ConeGeometry(0.8, 2.6, 12), paint);
+  tail.rotation.x = -Math.PI / 2; tail.position.set(0, 1.6, -6.4); g.add(tail);
+  // cockpit canopy
+  const canopy = new THREE.Mesh(new THREE.SphereGeometry(0.85, 12, 10), glassM);
+  canopy.scale.set(0.9, 0.55, 1.9); canopy.position.set(0, 2.15, 2.4); g.add(canopy);
+  // main wing + tailplane + fin
+  g.add(box(13, 0.18, 2.0, paint, 0, 1.15, 0.8));
+  g.add(box(13, 0.19, 0.5, accent, 0, 1.15, 1.72));
+  g.add(box(4.6, 0.14, 1.2, paint, 0, 1.95, -6.1));
+  g.add(box(0.16, 1.9, 1.5, accent, 0, 2.6, -6.1));
+  // propeller (spins up with throttle)
+  const prop = new THREE.Group(); prop.position.set(0, 1.45, 7.7);
+  const blade = box(0.3, 3.6, 0.09, darkM, 0, 0, 0); prop.add(blade);
+  const blade2 = box(3.6, 0.3, 0.09, darkM, 0, 0, 0); prop.add(blade2);
+  const hub = new THREE.Mesh(new THREE.SphereGeometry(0.32, 10, 8), accent); prop.add(hub);
+  g.add(prop);
+  // landing gear
+  for (const [wx, wz] of [[0, 4.4], [-1.2, -0.4], [1.2, -0.4]]) {
+    g.add(box(0.16, 0.9, 0.16, darkM, wx, 0.55, wz, false));
+    const wm = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.3, 12), darkM);
+    wm.rotation.z = Math.PI / 2; wm.position.set(wx, 0.42, wz); g.add(wm);
+  }
+  g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  g.position.set(x, 0, z);
+  g.rotation.order = 'YXZ';
+  g.rotation.y = heading;
+  scene.add(g);
+  return {
+    group: g, wheels: [], spec: CAR_TYPES.plane, type: 'plane', isPlane: true,
+    heading, colorHex, paintMat: paint, prop,
+    vel: new THREE.Vector3(), damage: 0, driven: false,
+    bump: new THREE.Vector3(), bumpDecay: 0, policePhase: 0,
+    throttle: 0, vy: 0, _flySpeed: 0, fuse: 0, exploded: false, _inCountry2: x > 380,
   };
 }
 
@@ -739,6 +808,152 @@ function flashPolice(car, t) {
   car.lightBar.userData.red.material.emissiveIntensity = phase ? 2.2 : 0.15;
   car.lightBar.userData.blue.material.emissiveIntensity = phase ? 0.15 : 2.2;
 }
+
+/* ---------- airport in home country (east edge) ---------- */
+{
+  const runway = new THREE.Mesh(new THREE.PlaneGeometry(18, 120), M.asphalt);
+  runway.rotation.x = -Math.PI / 2; runway.position.set(170, 0.045, 0); runway.receiveShadow = true; scene.add(runway);
+  for (let z = -54; z <= 54; z += 9) {
+    const d = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 3.2), M.whitePaint);
+    d.rotation.x = -Math.PI / 2; d.position.set(170, 0.06, z); scene.add(d);
+  }
+  const taxiway = new THREE.Mesh(new THREE.PlaneGeometry(28, 10), M.asphalt);
+  taxiway.rotation.x = -Math.PI / 2; taxiway.position.set(156, 0.04, 14); taxiway.receiveShadow = true; scene.add(taxiway);
+  const apron = new THREE.Mesh(new THREE.PlaneGeometry(32, 26), M.concrete);
+  apron.rotation.x = -Math.PI / 2; apron.position.set(157, 0.04, -20); apron.receiveShadow = true; scene.add(apron);
+  // hangar + control tower + windsock
+  const hangar = new THREE.Group();
+  hangar.add(box(26, 9, 20, new THREE.MeshStandardMaterial({ color: 0x8a959e, roughness: 0.7, metalness: 0.3 }), 0, 4.5, 0));
+  const hroof = pitchedRoof(27, 21, 4, new THREE.MeshStandardMaterial({ color: 0x7a3a30, roughness: 0.95 }));
+  hroof.position.y = 9; hangar.add(hroof);
+  hangar.add(box(0.3, 7, 16, M.darkMetal, 13.1, 3.5, 0, false));
+  hangar.position.set(156, 0, -32); scene.add(hangar);
+  houseBounds.push({ minX: 142.8, maxX: 169.2, minZ: -42.2, maxZ: -21.8 });
+  houseColliders.push({ minX: 142.8, maxX: 169.2, minZ: -42.2, maxZ: -21.8, name: 'a hangar' });
+  const tower = new THREE.Group();
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.9, 14, 10), M.concrete);
+  shaft.position.y = 7; shaft.castShadow = true; tower.add(shaft);
+  tower.add(box(5.4, 2.8, 5.4, windowMat, 0, 15.2, 0));
+  tower.add(box(6, 0.5, 6, new THREE.MeshStandardMaterial({ color: 0x7a3a30, roughness: 0.9 }), 0, 16.9, 0));
+  tower.position.set(163, 0, 30); scene.add(tower);
+  circleColliders.push({ x: 163, z: 30, r: 2.2, name: 'the control tower' });
+  const sockPole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 6.5, 8), M.pole);
+  sockPole.position.set(181, 3.25, -52); sockPole.castShadow = true; scene.add(sockPole);
+  const sock = new THREE.Mesh(new THREE.ConeGeometry(0.55, 2.4, 10), new THREE.MeshStandardMaterial({ color: 0xe0671e, roughness: 0.8 }));
+  sock.rotation.z = -Math.PI / 2; sock.position.set(182.4, 6.1, -52); scene.add(sock);
+  circleColliders.push({ x: 181, z: -52, r: 0.4, name: 'a windsock pole' });
+}
+const plane1 = spawnPlane(0xf2f2f2, 170, 48, Math.PI); // nose north, ready at the south end
+parkedCars.push(plane1);
+
+/* ---------- the ocean + COUNTRY 2 (completely different: sand, terracotta houses, bright cars) ---------- */
+{
+  const ocean = new THREE.Mesh(new THREE.CircleGeometry(1700, 24),
+    new THREE.MeshStandardMaterial({ color: 0x2e6ea8, roughness: 0.15, metalness: 0.25 }));
+  ocean.rotation.x = -Math.PI / 2; ocean.position.set(350, -0.7, 0); scene.add(ocean);
+}
+const C2_PALETTES = [
+  { wall: 0xf2e6cf, roof: 0xb06a48 }, { wall: 0xe8d8c8, roof: 0xa85f3c },
+  { wall: 0xd9e2e2, roof: 0x8a6a58 }, { wall: 0xf5ead6, roof: 0xc08552 },
+  { wall: 0xe6d3b8, roof: 0x9e5638 }, { wall: 0xefe0cc, roof: 0x93502f },
+];
+const C2_COLORS = [0xe8b820, 0xd96a3a, 0x3a9e8a, 0xe8e0d0, 0xb84a6e, 0x4a7ab8, 0xe8e3da];
+const c2Lots = [];
+{
+  const OX = COUNTRY2_OX;
+  const sand = new THREE.Mesh(new THREE.PlaneGeometry(330, 330),
+    new THREE.MeshStandardMaterial({ map: dirtTex, color: 0xd3b57e, roughness: 1 }));
+  sand.rotation.x = -Math.PI / 2; sand.position.set(OX, 0.01, 0); sand.receiveShadow = true; scene.add(sand);
+  for (const r of [-60, 0, 60]) {
+    const rv = new THREE.Mesh(new THREE.PlaneGeometry(14, 264), M.asphalt);
+    rv.rotation.x = -Math.PI / 2; rv.position.set(OX + r, 0.03, 0); rv.receiveShadow = true; scene.add(rv);
+    const rh = new THREE.Mesh(new THREE.PlaneGeometry(264, 14), M.asphalt);
+    rh.rotation.x = -Math.PI / 2; rh.position.set(OX, 0.035, r); rh.receiveShadow = true; scene.add(rh);
+    for (let p = -120; p <= 120; p += 10) {
+      if ([-60, 0, 60].some(o => Math.abs(p - o) < 11)) continue;
+      const d1 = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 3), M.whitePaint);
+      d1.rotation.x = -Math.PI / 2; d1.position.set(OX + r, 0.06, p); scene.add(d1);
+      const d2 = new THREE.Mesh(new THREE.PlaneGeometry(3, 0.28), M.whitePaint);
+      d2.rotation.x = -Math.PI / 2; d2.position.set(OX + p, 0.06, r); scene.add(d2);
+    }
+  }
+  for (const bx of [-60, 0, 60]) for (const bz of [-60, 0, 60]) {
+    const lots = [
+      { x: OX + bx - 12, z: bz - 12, face: Math.PI }, { x: OX + bx + 12, z: bz - 12, face: Math.PI },
+      { x: OX + bx - 12, z: bz + 12, face: 0 }, { x: OX + bx + 12, z: bz + 12, face: 0 },
+    ];
+    for (const lot of lots) {
+      const h = makeHouse(lot.x, lot.z, lot.face, pick(C2_PALETTES));
+      c2Lots.push(h); houseLots.push(h);
+    }
+  }
+  for (const r of [-60, 0, 60]) for (let p = -118; p < 118; p += rand(14, 24)) {
+    const side = Math.random() < 0.5 ? -1 : 1;
+    if (Math.random() < 0.55) makeTree(OX + r + side * 11.5, p + rand(-2, 2), Math.random() < 0.25);
+    if (Math.random() < 0.45) makeTree(OX + p + rand(-2, 2), r + side * 11.5, Math.random() < 0.25);
+  }
+  for (const rx of [-60, 0, 60]) for (const rz of [-60, 0, 60]) {
+    makeLamp(OX + rx + 8.4, rz + 8.4, Math.PI);
+    makeLamp(OX + rx - 8.4, rz - 8.4, 0);
+  }
+  // perimeter hedge
+  const hk = (w, d, hx, hz) => { const m = box(w, 2.2, d, M.hedge, hx, 1.1, hz, false); scene.add(m); };
+  hk(268, 2, OX, -132); hk(268, 2, OX, 132); hk(2, 268, OX - 132, 0); hk(2, 268, OX + 132, 0);
+  // airport of country 2: runway along X at z=0
+  const runway2 = new THREE.Mesh(new THREE.PlaneGeometry(120, 16), M.asphalt);
+  runway2.rotation.x = -Math.PI / 2; runway2.position.set(OX + 150, 0.045, 0); runway2.receiveShadow = true; scene.add(runway2);
+  for (let x = OX + 96; x <= OX + 204; x += 9) {
+    const d = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 0.5), M.whitePaint);
+    d.rotation.x = -Math.PI / 2; d.position.set(x, 0.06, 0); scene.add(d);
+  }
+  const apron2 = new THREE.Mesh(new THREE.PlaneGeometry(30, 24), M.concrete);
+  apron2.rotation.x = -Math.PI / 2; apron2.position.set(OX + 112, 0.04, -20); apron2.receiveShadow = true; scene.add(apron2);
+  const taxi2 = new THREE.Mesh(new THREE.PlaneGeometry(22, 10), M.asphalt);
+  taxi2.rotation.x = -Math.PI / 2; taxi2.position.set(OX + 122, 0.04, -12); taxi2.receiveShadow = true; scene.add(taxi2);
+  const hangar2 = new THREE.Group();
+  hangar2.add(box(22, 8, 18, new THREE.MeshStandardMaterial({ color: 0xd9c9a8, roughness: 0.8 }), 0, 4, 0));
+  const hroof2 = pitchedRoof(23, 19, 3.5, new THREE.MeshStandardMaterial({ color: 0xa85f3c, roughness: 0.95 }));
+  hroof2.position.y = 8; hangar2.add(hroof2);
+  hangar2.add(box(0.3, 6, 14, M.darkMetal, -11.1, 3, 0, false));
+  hangar2.position.set(OX + 120, 0, -32); scene.add(hangar2);
+  houseBounds.push({ minX: OX + 108.8, maxX: OX + 131.2, minZ: -41.2, maxZ: -22.8 });
+  houseColliders.push({ minX: OX + 108.8, maxX: OX + 131.2, minZ: -41.2, maxZ: -22.8, name: 'a hangar' });
+  const tower2 = new THREE.Group();
+  const shaft2 = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.7, 12, 10), M.concrete);
+  shaft2.position.y = 6; shaft2.castShadow = true; tower2.add(shaft2);
+  tower2.add(box(5, 2.6, 5, windowMat, 0, 13.4, 0));
+  tower2.add(box(5.6, 0.5, 5.6, new THREE.MeshStandardMaterial({ color: 0xa85f3c, roughness: 0.9 }), 0, 15, 0));
+  tower2.position.set(OX + 98, 0, 26); scene.add(tower2);
+  circleColliders.push({ x: OX + 98, z: 26, r: 2.2, name: 'the control tower' });
+  // traffic on country-2 streets (bright local colours)
+  for (const bx of [-60, 0, 60]) for (const bz of [-60, 0, 60]) {
+    const wps = loopWaypoints(OX + bx, bz, Math.random() < 0.5);
+    const n = pick([1, 1, 2]);
+    for (let i = 0; i < n; i++) {
+      const t = Math.random();
+      const car = spawnCar(pick(['sedan', 'hatch', 'suv', 'pickup', 'van', 'taxi']), pick(C2_COLORS), 0, 0, 0);
+      if (car.type === 'taxi') car.paintMat.color.set(0xe8b820);
+      car.loop = wps; car.wpIndex = Math.floor(t * 4); car.loopT = t * 4 - car.wpIndex;
+      const a = wps[car.wpIndex % 4], b = wps[(car.wpIndex + 1) % 4];
+      car.group.position.lerpVectors(a, b, car.loopT);
+      car.heading = Math.atan2(b.x - a.x, b.z - a.z);
+      car.group.rotation.y = car.heading;
+      car.speed = rand(7.5, 11);
+      trafficCars.push(car);
+    }
+  }
+  // parked cars on country-2 driveways
+  for (let i = 0; i < 7; i++) {
+    const lot = pick(c2Lots);
+    const fwd = new THREE.Vector3(Math.sin(lot.faceAngle), 0, Math.cos(lot.faceAngle));
+    const side = new THREE.Vector3(fwd.z, 0, -fwd.x);
+    const p = new THREE.Vector3(lot.x, 0, lot.z).addScaledVector(fwd, rand(7.5, 10)).addScaledVector(side, pick([-2.6, 2.6]));
+    parkedCars.push(spawnCar(pick(['sedan', 'hatch', 'suv', 'pickup', 'van']), pick(C2_COLORS), p.x, p.z, lot.faceAngle + Math.PI));
+  }
+}
+const plane2 = spawnPlane(0xe86a4a, COUNTRY2_OX + 95, 0, Math.PI / 2); // nose east, west end of runway 2
+parkedCars.push(plane2);
+const allVehicles = [playerCar, ...parkedCars, ...trafficCars];
 
 /* ---------- people ---------- */
 function makePerson(shirtColor, pantsColor) {
@@ -893,6 +1108,7 @@ let camYaw = 0, camPitch = 0.32, camYawOff = 0;
 let walkPhase = 0, personVelY = 0, grounded = true;
 let shake = 0, msgTimer = 0, started = false;
 let nearCar = null;
+let punchT = 0;
 let nearDoor = null;
 let insideHouse = null;
 let camFrontYaw = 0;
@@ -1003,8 +1219,7 @@ function updateDriving(dt) {
 
   // integrate
   car.group.position.addScaledVector(car.vel, dt);
-  car.group.position.x = clamp(car.group.position.x, -WORLD + 1.5, WORLD - 1.5);
-  car.group.position.z = clamp(car.group.position.z, -WORLD + 1.5, WORLD - 1.5);
+  clampToCountry(car.group.position);
 
   // wheels
   wheelSpin += fwdSpeed * dt / 0.34;
@@ -1150,8 +1365,7 @@ function updateFoot(dt) {
   gp.y += personVelY * dt;
   if (gp.y <= 0) { gp.y = 0; personVelY = 0; grounded = true; }
 
-  gp.x = clamp(gp.x, -WORLD + 1, WORLD - 1);
-  gp.z = clamp(gp.z, -WORLD + 1, WORLD - 1);
+  clampToCountry(gp);
   const hit = collideHouses(gp, { x: 0, z: 0 }, 0.35, [{ dx: 0, dz: 0 }]);
   resolveCircle(gp, 0.42, 'obstacle');
   // a closed front door blocks you — press G (near the door) to open it
@@ -1167,6 +1381,11 @@ function updateFoot(dt) {
   person.legL.rotation.x = sw; person.legR.rotation.x = -sw;
   person.armL.rotation.x = -sw * 0.8; person.armR.rotation.x = sw * 0.8;
   if (!grounded) { person.legL.rotation.x = 0.5; person.legR.rotation.x = -0.35; person.armL.rotation.x = -2.4; person.armR.rotation.x = -2.4; }
+  if (punchT > 0) { // F punch: right arm swings out front
+    punchT -= dt;
+    const pp = clamp(1 - Math.max(punchT, 0) / 0.28, 0, 1);
+    person.armR.rotation.x = -1.55 * Math.sin(pp * Math.PI);
+  }
   person.group.position.y = gp.y;
 
   // find car to enter
@@ -1194,6 +1413,12 @@ function updateFoot(dt) {
     if (nearCar.group.scale.z < 0.98) {
       const s = nearCar.group.scale;
       s.z = Math.min(1, s.z + dt * 0.05); s.x = Math.max(1, s.x - dt * 0.02);
+    }
+    if (nearCar.exploded && nearCar.damage < 85) {
+      nearCar.exploded = false; nearCar.fuse = 0;
+      if (nearCar.paintMat && nearCar.colorHex !== undefined) nearCar.paintMat.color.set(nearCar.colorHex);
+      nearCar.group.scale.set(1, 1, 1);
+      showMsg('🔧 Repaired! Good as new... mostly.', 1800);
     }
   }
   if (engineOsc && engineGain) engineGain.gain.value = 0;
@@ -1230,6 +1455,8 @@ function updatePoliceChase(car, dt, t) {
   }
   pos.x = clamp(pos.x + nfx * sp * dt, -WORLD + 1.5, WORLD - 1.5);
   pos.z = clamp(pos.z + nfz * sp * dt, -WORLD + 1.5, WORLD - 1.5);
+  collideHouses(pos, { x: 0, z: 0 }, 1.7, [{ dx: 0, dz: 0 }]); // police cars bounce off houses too
+  resolveCircle(pos, 1.1, 'obstacle');
   car.group.rotation.y = car.heading;
   car._chaseSpeed = sp;
   car._spin = (car._spin || 0) + sp * dt / 0.34;
@@ -1248,6 +1475,94 @@ function updatePoliceChase(car, dt, t) {
     showMsg('🚓 The police rammed you!', 1800);
   }
 }
+/* ---------- flying the airplane ---------- */
+function updateFlight(dt) {
+  const car = currentCar;
+  const pos = car.group.position;
+  const gas = keys['KeyW'] || keys['ArrowUp'];
+  const brakeKey = keys['KeyS'] || keys['ArrowDown'];
+  const steerIn = (keys['KeyA'] || keys['ArrowLeft'] ? 1 : 0) - (keys['KeyD'] || keys['ArrowRight'] ? 1 : 0);
+  if (gas) car.throttle = clamp(car.throttle + dt * 0.55, 0, 1);
+  if (brakeKey) car.throttle = clamp(car.throttle - dt * 0.8, 0, 1);
+  if (!gas && !brakeKey) car.throttle *= Math.exp(-0.1 * dt);
+  const onGround = pos.y <= 0.05;
+  const targetSpeed = car.throttle * 62;
+  car._flySpeed = lerp(car._flySpeed || 0, targetSpeed, 1 - Math.exp(-(onGround ? 0.8 : 1.4) * dt));
+  const speed = car._flySpeed;
+  // heading + banking
+  const turnFactor = onGround ? clamp(speed / 20, 0, 1.2) : clamp(speed / 25, 0.3, 1.3);
+  car.heading += steerIn * dt * 0.55 * turnFactor;
+  car.group.rotation.y = car.heading;
+  car.group.rotation.z = lerp(car.group.rotation.z || 0, onGround ? 0 : steerIn * 0.5, 1 - Math.exp(-5 * dt));
+  // climb/sink: lifts off above ~27 m/s, sinks below that unless you hold Space to climb
+  let targetVy = speed > 27 ? clamp((speed - 27) * 0.32, 0, 11) : (onGround ? 0 : -3);
+  if (!onGround && keys['Space']) targetVy += 7;
+  car.vy = lerp(car.vy || 0, targetVy, 1 - Math.exp(-2 * dt));
+  const fwd = new THREE.Vector3(Math.sin(car.heading), 0, Math.cos(car.heading));
+  pos.addScaledVector(fwd, speed * dt);
+  pos.y += car.vy * dt;
+  if (pos.y < 0) {
+    if (car.vy < -9 && !car._bounceCd) {
+      car._bounceCd = 2;
+      car.damage = clamp(car.damage + 18, 0, 100);
+      const lp = pos.clone(); lp.y = 1;
+      sparks(lp, 24); crashSound(0.6); shake = Math.max(shake, 0.7);
+      showMsg('💥 Hard landing!', 1800);
+      car.vy = 3.5; pos.y = 0.1;
+    } else {
+      pos.y = 0; car.vy = 0;
+    }
+  }
+  if (car._bounceCd > 0) car._bounceCd -= dt;
+  pos.y = Math.min(pos.y, 130);
+  pos.x = clamp(pos.x, -220, 980);
+  pos.z = clamp(pos.z, -420, 420);
+  // pitch visual follows climb
+  car.group.rotation.x = lerp(car.group.rotation.x || 0, clamp(-car.vy * 0.04, -0.35, 0.25), 1 - Math.exp(-5 * dt));
+  // near-miss houses at low altitude
+  if (pos.y < 9 && pos.y >= 0 && !car._nearCd) {
+    const hitHouse = houseBounds.some(b => pos.x > b.minX - 2 && pos.x < b.maxX + 2 && pos.z > b.minZ - 2 && pos.z < b.maxZ + 2);
+    if (hitHouse) {
+      car._nearCd = 2;
+      car.damage = clamp(car.damage + 8, 0, 100);
+      const hp = pos.clone(); hp.y = 1.5;
+      sparks(hp, 18); crashSound(0.4);
+      showMsg('⚠ Too low — you clipped a house!', 1600);
+      car.vy = Math.max(car.vy, 6);
+    }
+  }
+  if (car._nearCd > 0) car._nearCd -= dt;
+  // propeller + engine sound
+  if (car.prop) car.prop.rotation.z += (2 + car.throttle * 40) * dt;
+  if (engineOsc && !muted) {
+    const rpm = 45 + car.throttle * 120 + speed * 0.8;
+    engineOsc.frequency.value = rpm;
+    engineOsc._sub.frequency.value = rpm / 2;
+    engineGain.gain.value = 0.04 + car.throttle * 0.05;
+    engineFilter.frequency.value = 400 + car.throttle * 500;
+  }
+  // ocean crossing teleports (aligned approaches to each country's runway)
+  if (!car._teleCd) car._teleCd = 0;
+  car._teleCd = Math.max(0, car._teleCd - dt);
+  if (car._teleCd <= 0) {
+    if (!car._inCountry2 && pos.x > 430) {
+      pos.set(COUNTRY2_OX - 165, 42, 0);
+      car.heading = Math.PI / 2; car.group.rotation.y = car.heading;
+      car.group.rotation.x = 0; car.group.rotation.z = 0;
+      car._flySpeed = Math.max(speed, 42); car.vy = -2;
+      car._inCountry2 = true; car._teleCd = 4;
+      showMsg('✈️ Welcome to the other country! Land on the runway ahead.', 3000);
+    } else if (car._inCountry2 && pos.x < 430) {
+      pos.set(170, 42, 118);
+      car.heading = Math.PI; car.group.rotation.y = car.heading;
+      car.group.rotation.x = 0; car.group.rotation.z = 0;
+      car._flySpeed = Math.max(speed, 42); car.vy = -2;
+      car._inCountry2 = false; car._teleCd = 4;
+      showMsg('✈️ Back home! Land on the runway ahead.', 3000);
+    }
+  }
+  return speed;
+}
 function updateTraffic(dt, t) {
   if (wanted > 0) {
     const focus = driving ? currentCar.group.position : playerPerson.group.position;
@@ -1261,7 +1576,7 @@ function updateTraffic(dt, t) {
     else for (const c of policeCars) if (c.chasing) updatePoliceChase(c, dt, t);
   }
   for (const car of trafficCars) {
-    if (car.chasing) continue;
+    if (car.chasing || car.exploded) continue;
     const wps = car.loop;
     const target = wps[car.wpIndex % wps.length];
     const pos = car.group.position;
@@ -1283,6 +1598,9 @@ function updateTraffic(dt, t) {
       pos.addScaledVector(car.bump, Math.min(1, dt * 4));
       car.bump.multiplyScalar(Math.exp(-2.2 * dt));
     }
+    // traffic cars bounce off houses instead of driving straight through them
+    collideHouses(pos, { x: 0, z: 0 }, 1.7, [{ dx: 0, dz: 0 }]);
+    resolveCircle(pos, 1.1, 'obstacle');
     car.group.rotation.y = car.heading;
     wheelSpin += 0; // traffic wheels spin below via own accumulator
     car._spin = (car._spin || 0) + sp * dt / 0.34;
@@ -1330,17 +1648,130 @@ function updatePedestrians(dt) {
   }
 }
 
+/* ---------- 100% damage: 5 seconds to get out, then BOOM ---------- */
+function explodeCar(car) {
+  car.exploded = true; car.fuse = 0; car.damage = 100;
+  if (car.paintMat) car.paintMat.color.set(0x161616); // burnt black
+  car.group.scale.set(1, 1, 1);
+  const p = car.group.position.clone(); p.y = 1.2;
+  for (let i = 0; i < 10; i++) {
+    puff(p.clone().add(new THREE.Vector3(rand(-1.5, 1.5), rand(0, 1), rand(-1.5, 1.5))),
+      i % 3 ? 0x333333 : 0xe0671e, rand(1.2, 2.4), rand(0.9, 1.8),
+      new THREE.Vector3(rand(-1, 1), rand(1.5, 3.2), rand(-1, 1)));
+  }
+  sparks(p, 60);
+  noiseBurst(0.7, 0.8, 650); thump(0.9); // big bang
+  // chain damage to nearby vehicles
+  for (const other of allVehicles) {
+    if (other === car) continue;
+    if (Math.hypot(other.group.position.x - p.x, other.group.position.z - p.z) < 7) {
+      other.damage = clamp(other.damage + 25, 0, 100);
+    }
+  }
+  if (driving && car === currentCar) {
+    // throw you out of the wreck
+    const fwd = new THREE.Vector3(Math.sin(car.heading), 0, Math.cos(car.heading));
+    const right = new THREE.Vector3(Math.cos(car.heading), 0, -Math.sin(car.heading));
+    const exitPos = car.group.position.clone().addScaledVector(right, -2.6).addScaledVector(fwd, 0.5);
+    clampToCountry(exitPos);
+    playerPerson.group.position.copy(exitPos);
+    playerPerson.group.rotation.y = car.heading;
+    playerPerson.group.visible = true;
+    car.vel.set(0, 0, 0);
+    driving = false;
+    camYaw = car.heading; camYawOff = 0;
+    shake = 1.2;
+    showMsg('💥 BOOM! Your car exploded!', 3000);
+  } else {
+    const fp = driving ? currentCar.group.position : playerPerson.group.position;
+    if (Math.hypot(fp.x - p.x, fp.z - p.z) < 18) shake = Math.max(shake, 0.7);
+    showMsg('💥 A car exploded!', 2200);
+  }
+}
+function updateExplosions(dt) {
+  for (const car of allVehicles) {
+    if (car.exploded) continue;
+    if (car.damage >= 100 && !(car.fuse > 0)) {
+      car.fuse = 5; car._tick = 99;
+      if (driving && car === currentCar) showMsg('💥💥 100% DAMAGE — GET OUT (E)! 5 seconds!', 2500);
+      else showMsg('💥 A car is about to explode!', 1800);
+    }
+    if (car.fuse > 0) {
+      car.fuse -= dt;
+      const fp2 = car.group.position.clone();
+      fp2.y = car.isPlane ? 1.6 : 1.0;
+      if (Math.random() < dt * 18) {
+        puff(fp2.clone().add(new THREE.Vector3(rand(-0.8, 0.8), 0, rand(-0.8, 0.8))),
+          Math.random() < 0.5 ? 0xe0671e : 0x2a2a2a, rand(0.6, 1.1), rand(0.4, 0.8),
+          new THREE.Vector3(rand(-0.4, 0.4), rand(1.2, 2.2), rand(-0.4, 0.4)));
+      }
+      const sec = Math.max(0, Math.ceil(car.fuse));
+      if (sec !== car._tick) {
+        car._tick = sec;
+        thump(0.18);
+        if (driving && car === currentCar) showMsg(`💥 GET OUT! Exploding in ${sec}...`, 1100);
+      }
+      if (car.fuse <= 0) explodeCar(car);
+    }
+  }
+}
+
+/* ---------- F: punch (on foot) ---------- */
+function doPunch() {
+  const now = performance.now() / 1000;
+  if (now - (doPunch._last || 0) < 0.3) return;
+  doPunch._last = now;
+  punchT = 0.28;
+  const gp = playerPerson.group.position;
+  const ry = playerPerson.group.rotation.y;
+  const fwdX = Math.sin(ry), fwdZ = Math.cos(ry); // direction you're facing
+  noiseBurst(0.08, 0.1, 2600); // whoosh
+  // pedestrians in front of you go down
+  for (const ped of pedestrians) {
+    const dx = ped.group.position.x - gp.x, dz = ped.group.position.z - gp.z;
+    if (Math.hypot(dx, dz) < 2.1 && dx * fwdX + dz * fwdZ > 0.2 && ped.knocked <= 0) {
+      ped.knocked = 2.5;
+      thump(0.3);
+      showMsg('👊 You punched a pedestrian!', 1400);
+      return;
+    }
+  }
+  // cars get dented
+  if (nearCar) {
+    const dx = nearCar.group.position.x - gp.x, dz = nearCar.group.position.z - gp.z;
+    if (Math.hypot(dx, dz) < 3.6 && dx * fwdX + dz * fwdZ > -0.5) {
+      nearCar.damage = clamp(nearCar.damage + 3, 0, 100);
+      const sp = nearCar.group.position.clone(); sp.y = 1.1;
+      sparks(sp, 10);
+      noiseBurst(0.15, 0.3, 1800); thump(0.25);
+      shake = Math.max(shake, 0.15);
+      showMsg(`👊 You dented the ${carLabel(nearCar)}!`, 1300);
+      return;
+    }
+  }
+  // walls / trees / furniture in front: ouch
+  const ax = gp.x + fwdX * 1.2, az = gp.z + fwdZ * 1.2;
+  const hitWall = houseBounds.some(b => ax > b.minX && ax < b.maxX && az > b.minZ && az < b.maxZ) ||
+    circleColliders.some(c => Math.hypot(ax - c.x, az - c.z) < c.r + 0.35);
+  if (hitWall) {
+    thump(0.35);
+    showMsg('👊 Ouch — solid!', 1100);
+  }
+}
+
 /* ---------- enter / exit ---------- */
 function toggleCar() {
   if (driving) {
     const car = currentCar;
+    if (car.isPlane && (car.group.position.y > 0.15 || (car._flySpeed || 0) > 2)) {
+      showMsg('✈️ Land the airplane first, then get out!'); return;
+    }
     if (car.vel.length() > 1.2) { showMsg('Slow down to get out!'); return; }
     // step out on the left side of the car
     const fwd = new THREE.Vector3(Math.sin(car.heading), 0, Math.cos(car.heading));
     const right = new THREE.Vector3(Math.cos(car.heading), 0, -Math.sin(car.heading));
     const exitPos = car.group.position.clone().addScaledVector(right, -2.1).addScaledVector(fwd, 0.4);
-    exitPos.x = clamp(exitPos.x, -WORLD + 1, WORLD - 1);
-    exitPos.z = clamp(exitPos.z, -WORLD + 1, WORLD - 1);
+    clampToCountry(exitPos);
     playerPerson.group.position.copy(exitPos);
     playerPerson.group.rotation.y = car.heading;
     playerPerson.group.visible = true;
@@ -1352,10 +1783,13 @@ function toggleCar() {
     showMsg('🚶 On foot — walk to any car and press E to drive it.', 2200);
   } else {
     if (!nearCar) return;
+    if (nearCar.exploded) { showMsg('💥 That car is wrecked — hold R next to it to repair it'); return; }
     currentCar = nearCar;
     currentCar.heading = currentCar.group.rotation.y;
-    if (!trafficCars.includes(currentCar)) {
-      // remove from parked list if it was parked & now driven: keep reference, park list may duplicate — guard in collisions
+    if (currentCar.isPlane) {
+      currentCar.throttle = 0; currentCar.vy = 0; currentCar._flySpeed = 0;
+      currentCar._inCountry2 = currentCar.group.position.x > 380;
+      currentCar.group.position.y = Math.max(0, currentCar.group.position.y);
     }
     driving = true;
     playerPerson.group.visible = false;
@@ -1363,7 +1797,9 @@ function toggleCar() {
     doorSound();
     initAudio();
     if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
-    showMsg(`🚗 Driving the ${carLabel(currentCar)}`, 1600);
+    showMsg(currentCar.isPlane
+      ? '✈️ Airplane — W/S throttle, A/D turn, Space climb. Fly east across the ocean!'
+      : `🚗 Driving the ${carLabel(currentCar)}`, 2200);
   }
   updatePrompt();
 }
@@ -1372,14 +1808,21 @@ function updatePrompt() {
   if (!started) { el.classList.add('hidden'); return; }
   let text = '';
   if (driving) {
-    text = currentCar.vel.length() < 1.2 ? 'Press E to get out and walk' : '';
+    text = currentCar.isPlane
+      ? ((currentCar.group.position.y < 0.15 && (currentCar._flySpeed || 0) <= 2) ? 'Press E to get out and walk' : '✈️ Flying — land first to get out')
+      : (currentCar.vel.length() < 1.2 ? 'Press E to get out and walk' : '');
   } else if (nearDoor) {
     text = nearDoor.doorManual ? 'Press G to close the front door 🚪' : 'Press G to open the front door 🚪';
   } else if (insideHouse) {
     text = '🏠 You\'re inside — mind the furniture!';
   } else if (nearCar) {
-    const body = nearCar.damage > 5 ? ` · ${Math.round(nearCar.damage)}% damaged` : '';
-    text = `Press E — drive the ${carLabel(nearCar)}${body}` + (nearCar.damage > 0 ? ' · hold R to repair' : '');
+    if (nearCar.exploded) {
+      text = '💥 Wrecked! Hold R to repair it';
+    } else {
+      const body = nearCar.damage > 5 ? ` · ${Math.round(nearCar.damage)}% damaged` : '';
+      const verb = nearCar.isPlane ? 'fly' : 'drive';
+      text = `Press E — ${verb} the ${carLabel(nearCar)}${body}` + (nearCar.damage > 0 ? ' · hold R to repair' : '');
+    }
   } else {
     text = 'Walk to a car, then press E to drive it';
   }
@@ -1490,22 +1933,27 @@ function updateCamera(dt) {
 /* ---------- minimap ---------- */
 const mm = $('minimap').getContext('2d');
 function drawMinimap() {
-  const S = 160, scale = S / (WORLD * 2 + 10);
-  const px = x => (x + WORLD + 5) * scale;
+  const focus0 = driving ? currentCar.group.position : playerPerson.group.position;
+  const ox = focus0.x > 380 ? COUNTRY2_OX : 0;
+  const range = ox ? 132 : WORLD;
+  const roadSet = ox ? [-60, 0, 60] : ROADS;
+  const S = 160, scale = S / (range * 2 + 10);
+  const pxX = x => (x - ox + range + 5) * scale;
+  const pxZ = z => (z + range + 5) * scale;
   mm.clearRect(0, 0, S, S);
-  mm.fillStyle = '#3d5a2e'; mm.fillRect(0, 0, S, S);
+  mm.fillStyle = ox ? '#8a7a52' : '#3d5a2e'; mm.fillRect(0, 0, S, S);
   mm.fillStyle = '#55585c';
-  for (const r of ROADS) { mm.fillRect(px(r) - 3, 0, 6, S); mm.fillRect(0, px(r) - 3, S, 6); }
+  for (const r of roadSet) { mm.fillRect(pxX(r + ox) - 3, 0, 6, S); mm.fillRect(0, pxZ(r) - 3, S, 6); }
   mm.fillStyle = '#8a7a63';
-  for (const h of houseBounds) mm.fillRect(px(h.minX), px(h.minZ), Math.max(2, (h.maxX - h.minX) * scale), Math.max(2, (h.maxZ - h.minZ) * scale));
+  for (const h of houseBounds) mm.fillRect(pxX(h.minX), pxZ(h.minZ), Math.max(2, (h.maxX - h.minX) * scale), Math.max(2, (h.maxZ - h.minZ) * scale));
   mm.fillStyle = '#d8d8d8';
-  for (const c of parkedCars) { mm.beginPath(); mm.arc(px(c.group.position.x), px(c.group.position.z), 1.6, 0, 7); mm.fill(); }
+  for (const c of parkedCars) { mm.beginPath(); mm.arc(pxX(c.group.position.x), pxZ(c.group.position.z), 1.6, 0, 7); mm.fill(); }
   mm.fillStyle = '#ffb340';
-  for (const c of trafficCars) { mm.beginPath(); mm.arc(px(c.group.position.x), px(c.group.position.z), 1.8, 0, 7); mm.fill(); }
-  const focus = driving ? currentCar.group.position : playerPerson.group.position;
+  for (const c of trafficCars) { mm.beginPath(); mm.arc(pxX(c.group.position.x), pxZ(c.group.position.z), 1.8, 0, 7); mm.fill(); }
+  const focus = focus0;
   const heading = driving ? currentCar.heading : playerPerson.group.rotation.y;
   mm.save();
-  mm.translate(px(focus.x), px(focus.z));
+  mm.translate(pxX(focus.x), pxZ(focus.z));
   mm.rotate(-heading + Math.PI);
   mm.fillStyle = '#ff4545';
   mm.beginPath(); mm.moveTo(0, -6); mm.lineTo(4, 5); mm.lineTo(-4, 5); mm.closePath(); mm.fill();
@@ -1538,7 +1986,8 @@ window.addEventListener('keydown', e => {
   if (e.repeat) { keys[e.code] = true; return; }
   keys[e.code] = true;
   if (!started) return;
-  if (e.code === 'KeyE' || e.code === 'KeyF') toggleCar();
+  if (e.code === 'KeyE') toggleCar();
+  if (e.code === 'KeyF') { if (driving) toggleCar(); else doPunch(); }
   if (e.code === 'KeyC') { camMode = (camMode + 1) % 4; if (camMode === 3) camFrontYaw = currentCar.heading; showMsg(['📷 Chase camera', '📷 Far camera', '📷 Hood camera', '📷 Front camera'][camMode], 1000); }
   if (e.code === 'KeyA' && driving) aDownAt = performance.now();
   if (e.code === 'KeyG' && !driving && nearDoor) {
@@ -1639,7 +2088,7 @@ function loop(now) {
   if (started) {
     if (driving) {
       camYawOff = clamp(camYawOff, -2.4, 2.4);
-      fwdSpeed = updateDriving(dt);
+      fwdSpeed = currentCar.isPlane ? updateFlight(dt) : updateDriving(dt);
     } else {
       updateFoot(dt); // on-foot camera yaw is driven directly by drag/arrows — steady, no momentum
     }
@@ -1647,6 +2096,7 @@ function loop(now) {
     try { updateTraffic(dt, elapsed); } catch (e) { if (!window.__trafficErr) { window.__trafficErr = 1; console.error('traffic update failed', e); } }
     updatePedestrians(dt);
     try { updateHouseDoors(dt); } catch (e) { if (!window.__houseErr) { window.__houseErr = 1; console.error('house update failed', e); } }
+    try { updateExplosions(dt); } catch (e) { if (!window.__boomErr) { window.__boomErr = 1; console.error('explosion update failed', e); } }
   }
 
   // particles

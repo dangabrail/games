@@ -59,8 +59,11 @@
         <li><b>W A S D / arrows</b> — drive (in the car) or walk (on foot). Camera follows behind you.</li>
         <li><b>E</b> — get out of your car / get into a car nearby. Walk up to any parked car to drive it.</li>
         <li><b>Tap A</b> — flip the camera to the front of your car (tap again for chase view). Hold A or ← to steer left.</li>
+        <li><b>F</b> — on foot, punch! Knocks pedestrians over and dents cars (+3% damage).</li>
         <li><b>G</b> — at a front door on foot, press G to open/close it and walk in. You start in the driveway of the house with the HOME sign — get out and walk straight in.</li>
         <li><b>Police</b> — hit a police car and they come after you. Outrun them (get 55m away for 6 seconds) or reset to lose them.</li>
+        <li><b>💥 100% damage</b> — you get 5 seconds of fire and beeping to GET OUT (E) before the car explodes. Repair a wreck on foot by holding R.</li>
+        <li><b>✈️ Airport</b> — far east of town (past the last road). Walk/drive to the runway, press E at the airplane, W = throttle, A/D = turn, Space = climb, S = slow down. Fly east across the ocean to the other country (sand, terracotta houses), land on its runway, and fly the orange airplane back home.</li>
         <li><b>Space</b> — handbrake while driving, jump while walking.</li>
         <li><b>Shift</b> — run while walking.</li>
         <li><b>C</b> — change camera (chase / far / hood).</li>
@@ -88,11 +91,11 @@
       </ul>
       <p class="nonitro">No nitro. No weapons. Just the street.</p>
       <button id="playBtn" type="button">Start driving</button>
-      <p class="version">Version <span id="version">0.11.2</span></p>
+      <p class="version">Version <span id="version">0.12.0</span></p>
     </div>
   </div>
 </div>
-<script type="module" src="game.js?v=18"></script>
+<script type="module" src="game.js?v=21"></script>
 <script>
   fetch('../VERSION?t=' + Date.now(), { cache: 'no-store' })
     .then(function (r) { return r.text(); })
