@@ -1487,6 +1487,18 @@ function updateFlight(dt) {
   if (brakeKey) car.throttle = clamp(car.throttle - dt * 0.8, 0, 1);
   if (!gas && !brakeKey) car.throttle *= Math.exp(-0.1 * dt);
   const onGround = pos.y <= 0.05;
+  // SPACE toggles take-off (on the ground) and landing (in the air)
+  const spaceDown = !!keys['Space'];
+  if (spaceDown && !car._spacePrev) {
+    if (onGround && !car._takeoff) { car._takeoff = true; car._landing = false; showMsg('✈️ Taking off!', 1400); }
+    else if (!onGround && car._takeoff) { car._takeoff = false; car._landing = true; showMsg('✈️ Landing...', 1400); }
+    else if (!onGround && car._landing) { car._landing = false; showMsg('✈️ Going around!', 1400); }
+  }
+  car._spacePrev = spaceDown;
+  if (gas && car._landing) car._landing = false; // throttling up cancels the landing
+  if (car._takeoff) { car.throttle = Math.max(car.throttle, 0.85); if (pos.y > 25) car._takeoff = false; }
+  if (car._landing && !onGround) car.throttle = Math.max(0, car.throttle - dt * 0.6);
+  if (onGround) car._landing = false;
   const targetSpeed = car.throttle * 62;
   car._flySpeed = lerp(car._flySpeed || 0, targetSpeed, 1 - Math.exp(-(onGround ? 0.8 : 1.4) * dt));
   const speed = car._flySpeed;
@@ -1495,9 +1507,9 @@ function updateFlight(dt) {
   car.heading += steerIn * dt * 0.55 * turnFactor;
   car.group.rotation.y = car.heading;
   car.group.rotation.z = lerp(car.group.rotation.z || 0, onGround ? 0 : steerIn * 0.5, 1 - Math.exp(-5 * dt));
-  // climb/sink: lifts off above ~27 m/s, sinks below that unless you hold Space to climb
+  // climb/sink: lifts off above ~27 m/s; landing mode (Space) descends gently at -4.5 m/s
   let targetVy = speed > 27 ? clamp((speed - 27) * 0.32, 0, 11) : (onGround ? 0 : -3);
-  if (!onGround && keys['Space']) targetVy += 7;
+  if (car._landing && !onGround) targetVy = -4.5;
   car.vy = lerp(car.vy || 0, targetVy, 1 - Math.exp(-2 * dt));
   const fwd = new THREE.Vector3(Math.sin(car.heading), 0, Math.cos(car.heading));
   pos.addScaledVector(fwd, speed * dt);
@@ -1847,7 +1859,9 @@ function updatePrompt() {
   let text = '';
   if (driving) {
     text = currentCar.isPlane
-      ? ((currentCar.group.position.y < 0.15 && (currentCar._flySpeed || 0) <= 2) ? 'Press E to get out and walk' : '✈️ Flying — land first to get out')
+      ? (currentCar.group.position.y < 0.15
+          ? '✈️ Press SPACE to take off · E to get out'
+          : (currentCar._landing ? '✈️ Landing… press SPACE to go around' : '✈️ Flying — press SPACE to land'))
       : (currentCar.vel.length() < 1.2 ? 'Press E to get out and walk' : '');
   } else if (nearDoor) {
     text = nearDoor.doorManual ? 'Press G to close the front door 🚪' : 'Press G to open the front door 🚪';
@@ -1895,7 +1909,7 @@ function updateCamera(dt) {
       camFrontYaw = angleLerp(camFrontYaw, car.heading + camYawOff, 1 - Math.exp(-5 * dt));
       const f = new THREE.Vector3(Math.sin(camFrontYaw), 0, Math.cos(camFrontYaw));
       const desiredF = car.group.position.clone().addScaledVector(f, car.spec.len / 2 + 6.5);
-      desiredF.y = 2.0;
+      desiredF.y = car.group.position.y + 2.0;
       // pull in so the front camera doesn't end up inside a house (e.g. facing one in your driveway)
       const noseF = car.group.position.clone().addScaledVector(f, car.spec.len / 2);
       let foundF = false;
@@ -1923,7 +1937,7 @@ function updateCamera(dt) {
       // hood cam: on the nose, looking forward
       const fwd = new THREE.Vector3(Math.sin(car.heading), 0, Math.cos(car.heading));
       const p = car.group.position.clone().addScaledVector(fwd, car.spec.len * 0.36);
-      p.y = 1.35;
+      p.y = car.group.position.y + 1.35;
       camera.position.copy(p);
       const look = p.clone().addScaledVector(fwd, 12); look.y = 1.1;
       camera.lookAt(look);
@@ -1931,7 +1945,7 @@ function updateCamera(dt) {
     }
     const back = new THREE.Vector3(Math.sin(camYaw), 0, Math.cos(camYaw));
     const desired = car.group.position.clone().addScaledVector(back, -dist);
-    desired.y = height + camPitch * 2;
+    desired.y = car.group.position.y + height + camPitch * 2;
     camera.position.lerp(desired, 1 - Math.exp(-7 * dt));
     if (shake > 0.01) {
       camera.position.x += rand(-shake, shake) * 0.14;
