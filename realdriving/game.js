@@ -1109,6 +1109,7 @@ let walkPhase = 0, personVelY = 0, grounded = true;
 let shake = 0, msgTimer = 0, started = false;
 let nearCar = null;
 let punchT = 0;
+let gameOverTimer = 0, gameOverReason = '';
 let nearDoor = null;
 let insideHouse = null;
 let camFrontYaw = 0;
@@ -1668,6 +1669,15 @@ function explodeCar(car) {
       other.damage = clamp(other.damage + 25, 0, 100);
     }
   }
+  // if you're in it or right next to it, that's game over
+  const playerPos = driving ? currentCar.group.position : playerPerson.group.position;
+  const playerDist = Math.hypot(playerPos.x - p.x, playerPos.z - p.z);
+  if (playerDist < 7 && gameOverTimer <= 0 && $('gameover').classList.contains('hidden')) {
+    gameOverTimer = 0.9;
+    gameOverReason = car.isPlane
+      ? '✈️ Your airplane exploded with you in it!'
+      : (driving && car === currentCar ? '🚗 Your car exploded with you in it!' : '💥 You were right next to the explosion!');
+  }
   if (driving && car === currentCar) {
     // throw you out of the wreck
     const fwd = new THREE.Vector3(Math.sin(car.heading), 0, Math.cos(car.heading));
@@ -1757,6 +1767,34 @@ function doPunch() {
     thump(0.35);
     showMsg('👊 Ouch — solid!', 1100);
   }
+}
+
+/* ---------- YOU LOST screen ---------- */
+function showGameOver() {
+  if (!$('gameover').classList.contains('hidden')) return;
+  $('goReason').textContent = gameOverReason || '💥 You were too close to the explosion!';
+  $('gameover').classList.remove('hidden');
+  if (engineGain) engineGain.gain.value = 0;
+  $('againBtn').focus();
+}
+function respawnAtHome() {
+  playerCar.damage = 0; playerCar.exploded = false; playerCar.fuse = 0;
+  if (playerCar.paintMat) playerCar.paintMat.color.set(0x9e2b25);
+  playerCar.group.scale.set(1, 1, 1);
+  playerCar.group.position.set(HOME_SPAWN.x, 0, HOME_SPAWN.z);
+  playerCar.heading = HOME_SPAWN.heading;
+  playerCar.group.rotation.x = 0; playerCar.group.rotation.z = 0;
+  playerCar.group.rotation.y = HOME_SPAWN.heading;
+  playerCar.vel.set(0, 0, 0);
+  currentCar = playerCar;
+  driving = true;
+  playerPerson.group.visible = false;
+  playerPerson.group.position.set(homeLot.door.x, 0, homeLot.door.z + 1.5);
+  camMode = 0; camYaw = HOME_SPAWN.heading; camYawOff = 0; camFrontYaw = HOME_SPAWN.heading;
+  clearPoliceChase(false);
+  $('gameover').classList.add('hidden');
+  showMsg('🏠 Back home in your driveway — fresh start!', 2400);
+  canvas.focus();
 }
 
 /* ---------- enter / exit ---------- */
@@ -2046,6 +2084,7 @@ function toggleMute() {
 $('soundBtn').addEventListener('click', () => { toggleMute(); canvas.focus(); });
 $('helpBtn').addEventListener('click', () => $('help').classList.remove('hidden'));
 $('helpClose').addEventListener('click', () => { $('help').classList.add('hidden'); canvas.focus(); });
+$('againBtn').addEventListener('click', respawnAtHome);
 $('resetBtn').addEventListener('click', () => {
   const car = driving ? currentCar : (nearCar || currentCar);
   car.vel.set(0, 0, 0);
@@ -2100,6 +2139,7 @@ function loop(now) {
     updatePedestrians(dt);
     try { updateHouseDoors(dt); } catch (e) { if (!window.__houseErr) { window.__houseErr = 1; console.error('house update failed', e); } }
     try { updateExplosions(dt); } catch (e) { if (!window.__boomErr) { window.__boomErr = 1; console.error('explosion update failed', e); } }
+    if (gameOverTimer > 0) { gameOverTimer -= dt; if (gameOverTimer <= 0) showGameOver(); }
   }
 
   // particles

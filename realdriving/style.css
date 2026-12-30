@@ -39,7 +39,12 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0c0f14; fon
 @media (pointer: coarse) { #touch { display: flex; } #minimap { width: 104px; height: 104px; top: 66px; } #dash { bottom: 8px; right: 8px; } }
 
 /* Overlays */
-#start, #help { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(5,8,13,.45); padding: 16px; z-index: 5; }
+#start, #help, #gameover { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(5,8,13,.45); padding: 16px; z-index: 5; }
+#gameover { background: rgba(40,4,4,.72); backdrop-filter: blur(3px); z-index: 8; }
+.go-card { text-align: center; border-color: rgba(255,90,60,.55); }
+.go-card h1 { margin: 0 0 8px; font-size: clamp(2rem, 7vw, 3.2rem); color: #ff7a4d; letter-spacing: .04em; }
+#againBtn { background: var(--accent); color: #161006; font-weight: 800; font-size: 1.05rem; border: none; padding: 12px 34px; border-radius: 999px; cursor: pointer; margin-top: 10px; }
+#againBtn:hover { filter: brightness(1.12); }
 .card { background: rgba(15,20,30,.94); border: 1px solid var(--line); border-radius: 20px; padding: 26px 28px; max-width: 560px; width: 100%; max-height: 90vh; overflow: auto; box-shadow: 0 24px 60px rgba(0,0,0,.5); }
 .start-card { text-align: center; }
 .start-card h1 { margin: 0 0 6px; font-size: clamp(1.9rem, 6vw, 2.9rem); }
