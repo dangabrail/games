@@ -953,9 +953,9 @@ function flashPolice(car, t) {
   const hroof = pitchedRoof(27, 21, 4, new THREE.MeshStandardMaterial({ color: 0x7a3a30, roughness: 0.95 }));
   hroof.position.y = 9; hangar.add(hroof);
   hangar.add(box(0.3, 7, 16, M.darkMetal, 13.1, 3.5, 0, false));
-  hangar.position.set(156, 0, -32); scene.add(hangar);
-  houseBounds.push({ minX: 142.8, maxX: 169.2, minZ: -42.2, maxZ: -21.8 });
-  houseColliders.push({ minX: 142.8, maxX: 169.2, minZ: -42.2, maxZ: -21.8, name: 'a hangar' });
+  hangar.position.set(168, 0, -52); scene.add(hangar); // clear of the eastbound lane and the x=150 road
+  houseBounds.push({ minX: 154.8, maxX: 181.2, minZ: -62.2, maxZ: -41.8 });
+  houseColliders.push({ minX: 154.8, maxX: 181.2, minZ: -62.2, maxZ: -41.8, name: 'a hangar' });
   const tower = new THREE.Group();
   const shaft = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.9, 14, 10), M.concrete);
   shaft.position.y = 7; shaft.castShadow = true; tower.add(shaft);
