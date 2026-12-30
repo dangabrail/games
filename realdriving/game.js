@@ -1946,6 +1946,15 @@ function updateCamera(dt) {
     const back = new THREE.Vector3(Math.sin(camYaw), 0, Math.cos(camYaw));
     const desired = car.group.position.clone().addScaledVector(back, -dist);
     desired.y = car.group.position.y + height + camPitch * 2;
+    // pull the camera in before it enters a house (reversing toward a wall swings it in front of you)
+    {
+      const cx = car.group.position.x, cz = car.group.position.z;
+      for (let tt = 1; tt >= 0.15; tt -= 0.07) {
+        const px4 = lerp(cx, desired.x, tt), pz4 = lerp(cz, desired.z, tt);
+        const inH = houseBounds.some(b => px4 > b.minX - 0.2 && px4 < b.maxX + 0.2 && pz4 > b.minZ - 0.2 && pz4 < b.maxZ + 0.2);
+        if (!inH) { desired.x = px4; desired.z = pz4; break; }
+      }
+    }
     camera.position.lerp(desired, 1 - Math.exp(-7 * dt));
     if (shake > 0.01) {
       camera.position.x += rand(-shake, shake) * 0.14;
