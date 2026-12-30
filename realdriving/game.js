@@ -640,6 +640,7 @@ const CAR_TYPES = {
   taxi:   { label: 'Taxi', len: 4.6, wid: 1.85, h: 1.45, cabinH: 0.62, accel: 8, maxSpeed: 36, grip: 9 },
   police: { label: 'Police car', len: 4.7, wid: 1.9, h: 1.5, cabinH: 0.62, accel: 10, maxSpeed: 44, grip: 10 },
   plane: { label: 'Airplane', len: 12, wid: 13, h: 3, cabinH: 0, accel: 10, maxSpeed: 65, grip: 0 },
+  offroad: { label: 'Off-Road 4x4', len: 4.3, wid: 1.9, h: 2.0, cabinH: 0.55, accel: 9, maxSpeed: 36, grip: 9, offroadSpeed: 0.95, offroadDrag: 0.35 },
 };
 const CAR_COLORS = [0xb8bcc2, 0xe8e6df, 0x2e2e33, 0x8a1f1f, 0x1f4d8a, 0x3a6b4f, 0x707a84, 0xd8b23a, 0x5a4632, 0x7a3a5c, 0x9aa2a8, 0x26436b];
 
@@ -650,7 +651,7 @@ function makeCarMesh(type, colorHex) {
   const glass = new THREE.MeshStandardMaterial({ color: 0x18242f, roughness: 0.08, metalness: 0.7 });
   const trim = new THREE.MeshStandardMaterial({ color: 0x24262a, roughness: 0.7 });
   const L = spec.len, W = spec.wid;
-  const bodyY = 0.62;
+  const bodyY = type === 'offroad' ? 0.88 : 0.62; // lifted suspension on the 4x4
   const body = box(W, 0.62, L, paint, 0, bodyY, 0); g.add(body);
   // sloped hood + rear deck (front = +Z)
   const hood = box(W * 0.94, 0.16, L * 0.3, paint, 0, bodyY + 0.36, L * 0.33); hood.rotation.x = 0.1; g.add(hood);
@@ -658,12 +659,30 @@ function makeCarMesh(type, colorHex) {
   // cabin
   const cabinLen = type === 'van' ? L * 0.72 : L * 0.46;
   const cabinZ = type === 'van' ? -L * 0.06 : -L * 0.05;
-  const cabin = box(W * 0.86, spec.cabinH, cabinLen, glass, 0, bodyY + 0.31 + spec.cabinH / 2, cabinZ);
-  g.add(cabin);
-  const roof = box(W * 0.88, 0.09, cabinLen * (type === 'van' ? 0.98 : 0.82), paint, 0, bodyY + 0.31 + spec.cabinH + 0.02, cabinZ - (type === 'van' ? 0 : 0.1));
-  g.add(roof);
-  // pillars hint
-  for (const sx of [-1, 1]) g.add(box(0.09, spec.cabinH, 0.14, paint, sx * W * 0.43, bodyY + 0.31 + spec.cabinH / 2, cabinZ + cabinLen / 2 - 0.1));
+  if (type === 'offroad') {
+    // open-top 4x4: windshield, seats and a roll cage instead of a glass cabin
+    const shield = box(W * 0.82, spec.cabinH, 0.08, glass, 0, bodyY + 0.31 + spec.cabinH / 2, cabinZ + cabinLen / 2 - 0.12);
+    shield.rotation.x = -0.22; g.add(shield);
+    const seatMat = new THREE.MeshStandardMaterial({ color: 0x2e2e33, roughness: 0.95 });
+    for (const sx of [-1, 1]) {
+      g.add(box(0.55, 0.14, 0.55, seatMat, sx * W * 0.22, bodyY + 0.42, cabinZ + 0.25, false));
+      g.add(box(0.55, 0.6, 0.12, seatMat, sx * W * 0.22, bodyY + 0.72, cabinZ - 0.05, false));
+    }
+    const cageTopY = bodyY + 0.31 + spec.cabinH + 0.28;
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      g.add(box(0.1, spec.cabinH + 0.3, 0.1, trim, sx * W * 0.42, bodyY + 0.31 + (spec.cabinH + 0.3) / 2, cabinZ + sz * cabinLen * 0.42, false));
+    }
+    g.add(box(W * 0.9, 0.09, 0.09, trim, 0, cageTopY, cabinZ + cabinLen * 0.42, false));
+    g.add(box(W * 0.9, 0.09, 0.09, trim, 0, cageTopY, cabinZ - cabinLen * 0.42, false));
+    for (const sx of [-1, 1]) g.add(box(0.09, 0.09, cabinLen * 0.86, trim, sx * W * 0.42, cageTopY, cabinZ, false));
+  } else {
+    const cabin = box(W * 0.86, spec.cabinH, cabinLen, glass, 0, bodyY + 0.31 + spec.cabinH / 2, cabinZ);
+    g.add(cabin);
+    const roof = box(W * 0.88, 0.09, cabinLen * (type === 'van' ? 0.98 : 0.82), paint, 0, bodyY + 0.31 + spec.cabinH + 0.02, cabinZ - (type === 'van' ? 0 : 0.1));
+    g.add(roof);
+    // pillars hint
+    for (const sx of [-1, 1]) g.add(box(0.09, spec.cabinH, 0.14, paint, sx * W * 0.43, bodyY + 0.31 + spec.cabinH / 2, cabinZ + cabinLen / 2 - 0.1));
+  }
   if (type === 'pickup') {
     // open bed: walls + dark floor behind cab
     const bedZ = -L * 0.28, bedLen = L * 0.42;
@@ -686,7 +705,7 @@ function makeCarMesh(type, colorHex) {
   }
   g.add(box(0.52, 0.26, 0.04, M.whitePaint, 0, 0.48, -L / 2 - 0.16, false)); // rear plate
   // wheels (front pair get steering pivots)
-  const wheelR = type === 'suv' || type === 'pickup' || type === 'van' ? 0.4 : 0.34;
+  const wheelR = type === 'offroad' ? 0.48 : (type === 'suv' || type === 'pickup' || type === 'van' ? 0.4 : 0.34);
   const tyreMat = new THREE.MeshStandardMaterial({ color: 0x1b1b1d, roughness: 0.95 });
   const hubMat = new THREE.MeshStandardMaterial({ color: 0xb9bcc0, roughness: 0.3, metalness: 0.8 });
   const mkWheel = (x, z, steered) => {
@@ -702,6 +721,24 @@ function makeCarMesh(type, colorHex) {
     mkWheel(-W / 2 + 0.05, L * 0.34, true), mkWheel(W / 2 - 0.05, L * 0.34, true),
     mkWheel(-W / 2 + 0.05, -L * 0.34, false), mkWheel(W / 2 - 0.05, -L * 0.34, false),
   ];
+  if (type === 'offroad') {
+    // bull bar up front
+    for (const sx of [-1, 1]) g.add(box(0.14, 0.75, 0.14, trim, sx * W * 0.32, 0.62, L / 2 + 0.32, false));
+    g.add(box(W * 0.8, 0.14, 0.14, trim, 0, 0.95, L / 2 + 0.32, false));
+    g.add(box(W * 0.8, 0.14, 0.14, trim, 0, 0.45, L / 2 + 0.32, false));
+    // spare wheel on the back
+    const spare = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.46, 0.3, 16), tyreMat);
+    spare.rotation.x = Math.PI / 2; spare.position.set(0, bodyY + 0.35, -L / 2 - 0.28); spare.castShadow = true; g.add(spare);
+    const spareHub = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.34, 10), hubMat);
+    spareHub.rotation.x = Math.PI / 2; spareHub.position.copy(spare.position); g.add(spareHub);
+    // roof light bar with glowing lamps
+    const cageTopY2 = bodyY + 0.31 + spec.cabinH + 0.28;
+    g.add(box(1.5, 0.16, 0.2, trim, 0, cageTopY2 + 0.12, cabinZ + cabinLen * 0.42, false));
+    const lampMat = new THREE.MeshStandardMaterial({ color: 0xf5eed2, emissive: 0xffedb8, emissiveIntensity: 1.2 });
+    for (const lx of [-0.55, -0.18, 0.18, 0.55]) g.add(box(0.26, 0.2, 0.08, lampMat, lx, cageTopY2 + 0.12, cabinZ + cabinLen * 0.42 + 0.12, false));
+    // snorkel pipe up the side
+    g.add(box(0.14, 1.1, 0.14, trim, W * 0.48, bodyY + 0.75, cabinZ + cabinLen * 0.3, false));
+  }
   let lightBar = null;
   if (type === 'taxi') {
     const sign = box(0.9, 0.28, 0.4, new THREE.MeshStandardMaterial({ color: 0xf5e9b8, emissive: 0xffd968, emissiveIntensity: 0.5 }),
@@ -816,6 +853,11 @@ for (let i = 0; i < 16; i++) {
 /* one police SUV parked by the corner */
 const copCar = spawnCar('police', 0xe8e8e8, -33.2, -52, 0);
 parkedCars.push(copCar);
+/* off-road 4x4s to find: one on the beach, one by the snowfield */
+parkedCars.push(spawnCar('offroad', 0x3a9e4f, 60, 164, 0)); // facing the ocean
+const mountainTruck = spawnCar('offroad', 0xd96a2e, -40, -146, Math.PI / 2); // by the snowfield, facing east
+mountainTruck.fuel = 100;
+parkedCars.push(mountainTruck);
 
 /* traffic: cars looping around blocks on the right-hand lane */
 function loopWaypoints(bx, bz, clockwise) {
@@ -833,7 +875,7 @@ for (const bx of [-60, 0, 60]) for (const bz of [-60, 0, 60]) {
   const n = pick([1, 2, 2]);
   for (let i = 0; i < n; i++) {
     const t = Math.random();
-    const car = spawnCar(pick(['sedan', 'sedan', 'hatch', 'suv', 'pickup', 'van', 'taxi']), pick(CAR_COLORS), 0, 0, 0);
+    const car = spawnCar(pick(['sedan', 'sedan', 'hatch', 'suv', 'pickup', 'van', 'taxi', 'offroad']), pick(CAR_COLORS), 0, 0, 0);
     if (car.type === 'taxi') { car.paintMat.color.set(0xe8b820); }
     car.loop = wps; car.wpIndex = Math.floor(t * 4); car.loopT = t * 4 - car.wpIndex;
     // start the car actually on its loop, between waypoints
@@ -1441,7 +1483,7 @@ function updateDriving(dt) {
 
   let damageFactor = 1 - clamp(car.damage / 130, 0, 0.55);
   const offroad = !onRoad(car.group.position.x, car.group.position.z) && !onSidewalk(car.group.position.x, car.group.position.z);
-  const maxSpeed = spec.maxSpeed * (offroad ? 0.45 : 1) * damageFactor;
+  const maxSpeed = spec.maxSpeed * (offroad ? (spec.offroadSpeed ?? 0.45) : 1) * damageFactor;
 
   if (gas && fwdSpeed < maxSpeed) car.vel.addScaledVector(fwd, spec.accel * damageFactor * dt * (fwdSpeed < 0 ? 2.2 : 1));
   if (brakeKey) {
@@ -1449,7 +1491,7 @@ function updateDriving(dt) {
     else if (fwdSpeed > -11) car.vel.addScaledVector(fwd, -spec.accel * 0.75 * dt);
   }
   // rolling drag + offroad drag
-  const drag = offroad ? 1.6 : 0.35;
+  const drag = offroad ? (spec.offroadDrag ?? 1.6) : 0.35;
   car.vel.multiplyScalar(Math.max(0, 1 - drag * dt * 0.55));
   if (!gas && !brakeKey && Math.abs(fwdSpeed) < 0.4) car.vel.multiplyScalar(Math.max(0, 1 - 3 * dt));
   // grip: kill lateral slide unless handbraking
