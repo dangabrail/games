@@ -1145,7 +1145,7 @@ function makePalm(x, z) {
 }
 {
   // MOUNTAINS along the north edge (snow caps) + foothills + a snowfield with pines
-  const rockMats = [0x8a8d90, 0x7a7d80, 0x99938a].map(c => new THREE.MeshStandardMaterial({ color: c, roughness: 1 }));
+  const rockMats = [0x9aa0a4, 0x8a8d90, 0xa8a29a].map(c => new THREE.MeshStandardMaterial({ map: dirtTex, color: c, roughness: 1 }));
   const snowMat = new THREE.MeshStandardMaterial({ color: 0xf4f7fa, roughness: 0.9 });
   for (let x = -178; x <= 178; x += rand(24, 34)) {
     const h = rand(24, 42), r = rand(17, 27), z = -174 + rand(-5, 5);
@@ -1239,6 +1239,63 @@ function makePalm(x, z) {
     cg.position.set(cx, 0, cz); cg.rotation.y = rand(0, 6.28); scene.add(cg);
     circleColliders.push({ x: cx, z: cz, r: 0.5, name: 'a cactus' });
   }
+}
+
+/* ---------- beach path, lifeguard tower, mountain backdrop, foothill trail ---------- */
+let beachFoam = null;
+{
+  const pathMat = new THREE.MeshStandardMaterial({ map: dirtTex, color: 0xa88a5e, roughness: 1 });
+  const pathSeg = (x1, z1, x2, z2, w = 5) => {
+    const len = Math.hypot(x2 - x1, z2 - z1);
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.06, len), pathMat);
+    m.position.set((x1 + x2) / 2, 0.03, (z1 + z2) / 2);
+    m.rotation.y = Math.atan2(x2 - x1, z2 - z1);
+    m.receiveShadow = true; scene.add(m);
+  };
+  // drive from the coast road down to the sand, then all along the shoreline
+  pathSeg(60, 148, 60, 179, 6);
+  pathSeg(-168, 169, 168, 169, 6);
+  makeSign(54, 152, 0, '#2e7ab8', 'BEACH');
+  // wet sand band + animated foam edge at the waterline
+  const wet = new THREE.Mesh(new THREE.PlaneGeometry(370, 8),
+    new THREE.MeshStandardMaterial({ color: 0xb89a68, roughness: 0.55 }));
+  wet.rotation.x = -Math.PI / 2; wet.position.set(0, 0.028, 179); wet.receiveShadow = true; scene.add(wet);
+  beachFoam = new THREE.Mesh(new THREE.PlaneGeometry(370, 2.4),
+    new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.45, roughness: 0.4 }));
+  beachFoam.rotation.x = -Math.PI / 2; beachFoam.position.set(0, 0.045, 181.5); scene.add(beachFoam);
+  // lifeguard tower
+  const lg = new THREE.Group();
+  const lgRed = new THREE.MeshStandardMaterial({ color: 0xb03a2e, roughness: 0.7 });
+  for (const [lx, lz] of [[-1.4, -1.4], [1.4, -1.4], [-1.4, 1.4], [1.4, 1.4]]) {
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 5.2, 7), M.whitePaint);
+    leg.position.set(lx * 0.8, 2.6, lz * 0.8); leg.rotation.z = -lx * 0.12; leg.rotation.x = lz * 0.12; leg.castShadow = true; lg.add(leg);
+    circleColliders.push({ x: 84 + lx * 0.8, z: 172 + lz * 0.8, r: 0.4, name: 'the lifeguard tower' });
+  }
+  lg.add(box(4.4, 0.3, 4.4, M.whitePaint, 0, 5.1, 0));
+  lg.add(box(3.2, 2.2, 3.2, new THREE.MeshStandardMaterial({ color: 0xe8e2d2, roughness: 0.8 }), 0, 6.4, 0));
+  lg.add(box(3.8, 0.7, 3.8, lgRed, 0, 7.8, 0));
+  lg.add(box(2.6, 1.2, 0.1, windowMat, 0, 6.6, 1.65, false));
+  lg.position.set(84, 0, 172); scene.add(lg);
+  // far backdrop peaks (beyond the hedge, for depth in the fog)
+  const farMat = new THREE.MeshStandardMaterial({ color: 0x7d8aa0, roughness: 1 });
+  for (let x = -200; x <= 200; x += rand(34, 48)) {
+    const h = rand(38, 58), r = rand(24, 36);
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(r, h, 7), farMat);
+    cone.position.set(x, h / 2 - 2, -198 + rand(-6, 6)); scene.add(cone);
+  }
+  // scree boulders scattered at the mountain bases
+  const screeMat = new THREE.MeshStandardMaterial({ map: dirtTex, color: 0x9a9da2, roughness: 1 });
+  for (let i = 0; i < 26; i++) {
+    const sx = rand(-175, 175), sz = rand(-168, -156), sr = rand(0.8, 2.4);
+    const rock = new THREE.Mesh(new THREE.SphereGeometry(sr, 9, 7), screeMat);
+    rock.scale.y = 0.55; rock.position.set(sx, sr * 0.32, sz); rock.rotation.y = rand(0, 3);
+    rock.castShadow = true; scene.add(rock);
+    if (sr > 1.3) circleColliders.push({ x: sx, z: sz, r: sr * 0.85, name: 'a boulder' });
+  }
+  // winding dirt trail through the foothills (past the snowfield) — built for the 4x4
+  const trailPts = [[-150, -152], [-110, -163], [-70, -150], [-30, -164], [10, -151], [50, -163], [90, -152], [130, -164], [165, -155]];
+  for (let i = 0; i < trailPts.length - 1; i++) pathSeg(trailPts[i][0], trailPts[i][1], trailPts[i + 1][0], trailPts[i + 1][1], 5);
+  makeSign(-153, -149, 0, '#7a5a34', 'TRAIL');
 }
 
 /* ---------- people ---------- */
@@ -2651,6 +2708,11 @@ function loop(now) {
 
   // clouds drift
   for (const c of clouds) { c.position.x += dt * 0.7; if (c.position.x > 240) c.position.x = -240; }
+  // gentle waves lapping the beach
+  if (beachFoam) {
+    beachFoam.position.z = 181.5 + Math.sin(elapsed * 0.7) * 1.1;
+    beachFoam.material.opacity = 0.38 + 0.18 * Math.sin(elapsed * 0.7 + 1);
+  }
   // rain/snow falls around the camera
   if (precip.visible) {
     precip.position.set(camera.position.x, 0, camera.position.z);
