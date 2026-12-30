@@ -565,6 +565,63 @@ for (let i = 0; i < 10; i++) {
   g.position.set(rand(-220, 220), rand(42, 62), rand(-220, 220));
   scene.add(g); clouds.push(g);
 }
+/* ---------- weather (V cycles: Sunny → Cloudy → Rain → Snow → Fog) ---------- */
+const WEATHERS = ['☀️ Sunny', '☁️ Cloudy', '🌧️ Rain', '❄️ Snow', '🌫️ Fog'];
+let weatherIdx = 0, weatherGrip = 1, precipSpeed = 24;
+const PRECIP_N = 900;
+const precipGeo = new THREE.BufferGeometry();
+{
+  const arr = new Float32Array(PRECIP_N * 3);
+  for (let i = 0; i < PRECIP_N; i++) {
+    arr[i * 3] = rand(-38, 38); arr[i * 3 + 1] = rand(0, 30); arr[i * 3 + 2] = rand(-38, 38);
+  }
+  precipGeo.setAttribute('position', new THREE.BufferAttribute(arr, 3));
+}
+const precipMat = new THREE.PointsMaterial({ color: 0xaebfd4, size: 0.14, transparent: true, opacity: 0.55 });
+const precip = new THREE.Points(precipGeo, precipMat);
+precip.frustumCulled = false;
+precip.visible = false;
+scene.add(precip);
+let rainGain = null;
+function startRainSound() {
+  if (!audioCtx) return;
+  if (!rainGain) {
+    const len = audioCtx.sampleRate * 2;
+    const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    const src = audioCtx.createBufferSource(); src.buffer = buf; src.loop = true;
+    const f = audioCtx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 900;
+    rainGain = audioCtx.createGain(); rainGain.gain.value = 0;
+    src.connect(f); f.connect(rainGain); rainGain.connect(audioCtx.destination); src.start();
+  }
+  rainGain.gain.setTargetAtTime(muted ? 0 : 0.045, audioCtx.currentTime, 0.4);
+}
+function stopRainSound() { if (rainGain && audioCtx) rainGain.gain.setTargetAtTime(0, audioCtx.currentTime, 0.3); }
+function applyWeather() {
+  const w = weatherIdx;
+  clouds.forEach(c => c.traverse(o => { if (o.isMesh) o.material.color.set(w === 1 || w === 2 ? 0x9aa2ab : 0xffffff); }));
+  M.grass.color.set(w === 3 ? 0xdfe8ee : 0xffffff);
+  M.dirt.color.set(w === 3 ? 0xcdd6da : 0xffffff);
+  M.concrete.color.set(w === 3 ? 0xd4dde2 : 0xffffff);
+  M.asphalt.color.set(w === 2 ? 0x8b939c : w === 3 ? 0xaab4bc : 0xffffff);
+  M.asphalt.roughness = w === 2 ? 0.35 : 0.95;
+  weatherGrip = [1, 0.85, 0.55, 0.5, 0.9][w];
+  precip.visible = (w === 2 || w === 3);
+  if (w === 2) { precipMat.color.set(0xaebfd4); precipMat.size = 0.14; precipMat.opacity = 0.55; }
+  if (w === 3) { precipMat.color.set(0xffffff); precipMat.size = 0.22; precipMat.opacity = 0.85; }
+  precipSpeed = w === 2 ? 24 : 2.6;
+  scene.background.set([0x9fc7e8, 0xaeb6bd, 0x7d8aa0, 0xc3ccd4, 0xc8cfd4][w]);
+  scene.fog.color.copy(scene.background);
+  scene.fog.near = [130, 80, 55, 60, 10][w];
+  scene.fog.far = [320, 250, 190, 240, 68][w];
+  sun.intensity = [2.0, 1.25, 0.75, 1.1, 0.9][w];
+  hemi.intensity = [0.85, 0.95, 0.75, 1.0, 0.95][w];
+  $('weatherVal').textContent = WEATHERS[w];
+  if (w === 2) startRainSound(); else stopRainSound();
+}
+applyWeather();
+
 /* perimeter hedge + fence so you can't leave the neighbourhood */
 {
   const hedgeMat = new THREE.MeshStandardMaterial({ color: 0x33491f, roughness: 1 });
@@ -673,7 +730,7 @@ function spawnCar(type, color, x, z, heading) {
   return {
     ...mesh, type, heading, colorHex: color,
     vel: new THREE.Vector3(),
-    damage: 0, driven: false,
+    damage: 0, driven: false, fuel: rand(55, 100),
     bump: new THREE.Vector3(), bumpDecay: 0,
     policePhase: rand(0, 6),
   };
@@ -721,7 +778,7 @@ function spawnPlane(colorHex, x, z, heading) {
   return {
     group: g, wheels: [], spec: CAR_TYPES.plane, type: 'plane', isPlane: true,
     heading, colorHex, paintMat: paint, prop,
-    vel: new THREE.Vector3(), damage: 0, driven: false,
+    vel: new THREE.Vector3(), damage: 0, driven: false, fuel: 100,
     bump: new THREE.Vector3(), bumpDecay: 0, policePhase: 0,
     throttle: 0, vy: 0, _flySpeed: 0, fuse: 0, exploded: false, _inCountry2: x > 380,
   };
@@ -736,6 +793,7 @@ const HOME_SPAWN = (() => {
 })();
 const playerCar = spawnCar('sedan', 0x9e2b25, HOME_SPAWN.x, HOME_SPAWN.z, HOME_SPAWN.heading);
 playerCar.driven = true;
+playerCar.fuel = 100;
 { // welcome mat + HOME sign so you know which house is yours
   const mat = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 0.95), new THREE.MeshStandardMaterial({ color: 0x7a4a3a, roughness: 1 }));
   mat.rotation.x = -Math.PI / 2; mat.rotation.z = -homeLot.faceAngle;
@@ -974,6 +1032,173 @@ const plane2 = spawnPlane(0xe86a4a, COUNTRY2_OX + 95, 0, Math.PI / 2); // nose e
 parkedCars.push(plane2);
 const allVehicles = [playerCar, ...parkedCars, ...trafficCars];
 
+/* ---------- gas stations ⛽ (stop in the zone, tank fills automatically) ---------- */
+const gasStations = [];
+const gasSignTex = canvasTexture(256, (cg, s) => {
+  cg.fillStyle = '#b03a2e'; cg.fillRect(0, 0, s, s);
+  cg.fillStyle = '#fff'; cg.font = 'bold 92px sans-serif'; cg.textAlign = 'center'; cg.textBaseline = 'middle';
+  cg.fillText('GAS', s / 2, s / 2 + 6);
+});
+function makeGasStation(x, z) {
+  const g = new THREE.Group();
+  const fore = new THREE.Mesh(new THREE.PlaneGeometry(20, 16), M.concrete);
+  fore.rotation.x = -Math.PI / 2; fore.position.y = 0.045; fore.receiveShadow = true; g.add(fore);
+  const shopMat = new THREE.MeshStandardMaterial({ color: 0xe8e2d2, roughness: 0.8 });
+  const redMat = new THREE.MeshStandardMaterial({ color: 0xb03a2e, roughness: 0.55, metalness: 0.25 });
+  g.add(box(10, 4, 6, shopMat, 0, 2, -8.5));
+  g.add(box(10.6, 0.45, 6.6, redMat, 0, 4.2, -8.5));
+  g.add(box(7, 1.6, 0.12, windowLitMat, 0, 1.9, -5.45, false));
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 3.2), new THREE.MeshStandardMaterial({ map: gasSignTex, side: THREE.DoubleSide }));
+  sign.position.set(0, 5.6, -5.4); g.add(sign);
+  // canopy on poles + pumps underneath
+  g.add(box(15.2, 0.45, 11.2, redMat, 0, 5.05, 1));
+  g.add(box(15, 0.4, 11, M.whitePaint, 0, 5.45, 1));
+  for (const [px2, pz2] of [[-6.8, -3.2], [6.8, -3.2], [-6.8, 5.2], [6.8, 5.2]]) {
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 5.1, 8), M.pole);
+    pole.position.set(px2, 2.55, pz2); pole.castShadow = true; g.add(pole);
+    circleColliders.push({ x: x + px2, z: z + pz2, r: 0.35, name: 'a gas station pole' });
+  }
+  for (const sx of [-2.6, 2.6]) {
+    g.add(box(0.75, 1.5, 0.55, redMat, sx, 0.75, 0.8));
+    g.add(box(0.82, 0.32, 0.62, M.whitePaint, sx, 1.66, 0.8, false));
+    g.add(box(0.5, 0.4, 0.06, windowMat, sx, 1.15, 1.09, false));
+    circleColliders.push({ x: x + sx, z: z + 0.8, r: 0.7, name: 'a gas pump' });
+  }
+  // tall price sign
+  const sp2 = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 6.5, 8), M.pole);
+  sp2.position.set(8.6, 3.25, 6.8); sp2.castShadow = true; g.add(sp2);
+  const psign = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 2.6), new THREE.MeshStandardMaterial({ map: gasSignTex, side: THREE.DoubleSide }));
+  psign.position.set(8.6, 6.2, 6.8); g.add(psign);
+  circleColliders.push({ x: x + 8.6, z: z + 6.8, r: 0.35, name: 'a gas station sign' });
+  g.position.set(x, 0, z); scene.add(g);
+  houseBounds.push({ minX: x - 5.2, maxX: x + 5.2, minZ: z - 11.7, maxZ: z - 5.3 });
+  houseColliders.push({ minX: x - 5.2, maxX: x + 5.2, minZ: z - 11.7, maxZ: z - 5.3, name: 'a gas station shop' });
+  gasStations.push({ x, z });
+}
+makeGasStation(60, 60);
+makeGasStation(-60, -60);
+makeGasStation(-120, 120);
+makeGasStation(120, -120);
+makeGasStation(152, 28); // by the airport taxiway
+makeGasStation(COUNTRY2_OX + 60, 60);
+
+/* ---------- new places: mountains, beach, forest, pond, desert mesas ---------- */
+function makePalm(x, z) {
+  const g = new THREE.Group();
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.34, rand(4.5, 6.5), 7), M.trunk);
+  trunk.position.y = 2.8; trunk.rotation.z = rand(-0.16, 0.16); trunk.castShadow = true; g.add(trunk);
+  const leafMat = new THREE.MeshStandardMaterial({ color: pick([0x4a8a3e, 0x5a9a48, 0x3d7a34]), roughness: 1 });
+  for (let i = 0; i < 3; i++) {
+    const top = new THREE.Mesh(new THREE.SphereGeometry(rand(1.3, 1.9), 8, 6), leafMat);
+    top.scale.y = 0.45;
+    top.position.set(rand(-1, 1), 5.9 + rand(0, 0.5), rand(-1, 1));
+    top.castShadow = true; g.add(top);
+  }
+  for (let i = 0; i < 3; i++) {
+    const nut = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 6), new THREE.MeshStandardMaterial({ color: 0x7a5a34, roughness: 1 }));
+    nut.position.set(rand(-0.5, 0.5), 5.5, rand(-0.5, 0.5)); g.add(nut);
+  }
+  g.position.set(x, 0, z); scene.add(g);
+  circleColliders.push({ x, z, r: 0.45, name: 'a palm tree' });
+}
+{
+  // MOUNTAINS along the north edge (snow caps) + foothills + a snowfield with pines
+  const rockMats = [0x8a8d90, 0x7a7d80, 0x99938a].map(c => new THREE.MeshStandardMaterial({ color: c, roughness: 1 }));
+  const snowMat = new THREE.MeshStandardMaterial({ color: 0xf4f7fa, roughness: 0.9 });
+  for (let x = -178; x <= 178; x += rand(24, 34)) {
+    const h = rand(24, 42), r = rand(17, 27), z = -174 + rand(-5, 5);
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(r, h, 7), pick(rockMats));
+    cone.position.set(x, h / 2 - 1, z); cone.rotation.y = rand(0, 3); scene.add(cone);
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(r * 0.36, h * 0.34, 7), snowMat);
+    cap.position.set(x, h - h * 0.34 / 2 - 1, z); cap.rotation.y = cone.rotation.y; scene.add(cap);
+    circleColliders.push({ x, z, r: r * 0.72, name: 'a mountain' });
+  }
+  const hillMat = new THREE.MeshStandardMaterial({ color: 0x6b7a5a, roughness: 1 });
+  for (let x = -170; x <= 170; x += rand(26, 36)) {
+    const h = rand(9, 16), r = rand(10, 16), z = -158 + rand(-4, 4);
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(r, h, 8), hillMat);
+    cone.position.set(x, h / 2 - 1, z); scene.add(cone);
+    if (Math.random() < 0.6) circleColliders.push({ x, z, r: r * 0.7, name: 'a hill' });
+  }
+  const snowPlane = new THREE.Mesh(new THREE.PlaneGeometry(80, 20), snowMat);
+  snowPlane.rotation.x = -Math.PI / 2; snowPlane.position.set(-40, 0.02, -156); snowPlane.receiveShadow = true; scene.add(snowPlane);
+  const pineMat = new THREE.MeshStandardMaterial({ color: 0x2e4a2e, roughness: 1 });
+  for (let i = 0; i < 12; i++) {
+    const px = rand(-75, -5), pz = rand(-168, -160);
+    const pg = new THREE.Group();
+    const pt = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.28, 1.6, 7), M.trunk);
+    pt.position.y = 0.8; pt.castShadow = true; pg.add(pt);
+    for (let k = 0; k < 2; k++) {
+      const pc = new THREE.Mesh(new THREE.ConeGeometry(1.6 - k * 0.45, 2.2, 8), pineMat);
+      pc.position.y = 2.2 + k * 1.5; pc.castShadow = true; pg.add(pc);
+    }
+    pg.position.set(px, 0, pz); scene.add(pg);
+    circleColliders.push({ x: px, z: pz, r: 0.45, name: 'a pine tree' });
+  }
+  // BEACH along the south edge: sand, palms, umbrellas, towels, beach balls
+  const sandPlane = new THREE.Mesh(new THREE.PlaneGeometry(370, 30),
+    new THREE.MeshStandardMaterial({ map: dirtTex, color: 0xe3c98f, roughness: 1 }));
+  sandPlane.rotation.x = -Math.PI / 2; sandPlane.position.set(0, 0.015, 168); sandPlane.receiveShadow = true; scene.add(sandPlane);
+  for (let x = -165; x <= 165; x += rand(18, 30)) makePalm(x + rand(-3, 3), rand(160, 176));
+  const umbColors = [0xe0671e, 0x2e9ed8, 0xe8b820, 0xd84a7a, 0x3aa84a];
+  for (let i = 0; i < 6; i++) {
+    const ux = rand(-150, 150), uz = rand(163, 175);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.1, 6), M.whitePaint);
+    pole.position.set(ux, 1.05, uz); scene.add(pole);
+    const umb = new THREE.Mesh(new THREE.ConeGeometry(1.7, 0.7, 10), new THREE.MeshStandardMaterial({ color: pick(umbColors), roughness: 0.8 }));
+    umb.position.set(ux, 2.15, uz); umb.castShadow = true; scene.add(umb);
+    const towel = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 0.95), new THREE.MeshStandardMaterial({ color: pick(umbColors), roughness: 1 }));
+    towel.rotation.x = -Math.PI / 2; towel.rotation.z = rand(0, 3);
+    towel.position.set(ux + rand(-2, 2), 0.045, uz + rand(-1.5, 1.5)); towel.receiveShadow = true; scene.add(towel);
+  }
+  for (let i = 0; i < 4; i++) {
+    const bx = rand(-150, 150), bz = rand(162, 176);
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.35, 12, 10), new THREE.MeshStandardMaterial({ color: pick(umbColors), roughness: 0.5 }));
+    ball.position.set(bx, 0.35, bz); ball.castShadow = true; scene.add(ball);
+    pickables.push({ obj: ball, x: bx, z: bz, kind: 'beach ball', landY: 0.35, vel: new THREE.Vector3(), carried: false, flying: false, col: null });
+  }
+  // FOREST down the west edge
+  for (let i = 0; i < 42; i++) makeTree(rand(-178, -156), rand(-130, 130), Math.random() < 0.3);
+  // POND in the south-east block centre
+  const pond = new THREE.Mesh(new THREE.CircleGeometry(7, 20),
+    new THREE.MeshStandardMaterial({ color: 0x3a7ab8, roughness: 0.15, metalness: 0.2 }));
+  pond.rotation.x = -Math.PI / 2; pond.position.set(120, 0.035, 120); pond.receiveShadow = true; scene.add(pond);
+  const rockMat = new THREE.MeshStandardMaterial({ color: 0x8a8d90, roughness: 1 });
+  for (let i = 0; i < 6; i++) {
+    const ang = (i / 6) * Math.PI * 2 + rand(-0.3, 0.3);
+    const rock = new THREE.Mesh(new THREE.SphereGeometry(rand(0.5, 1), 8, 6), rockMat);
+    rock.scale.y = 0.6;
+    rock.position.set(120 + Math.cos(ang) * 7.4, 0.3, 120 + Math.sin(ang) * 7.4);
+    rock.castShadow = true; scene.add(rock);
+  }
+  // DESERT MESAS + CACTI in country 2
+  const mesaMat = new THREE.MeshStandardMaterial({ color: 0xa85f3c, roughness: 1 });
+  const mesaTopMat = new THREE.MeshStandardMaterial({ color: 0x8a4a30, roughness: 1 });
+  for (const dx of [-95, -25, 55, 120]) {
+    const mx = COUNTRY2_OX + dx, mz = -124 + rand(-4, 4);
+    const mesa = new THREE.Mesh(new THREE.CylinderGeometry(16, 24, 13, 10), mesaMat);
+    mesa.position.set(mx, 6.5, mz); scene.add(mesa);
+    const mcap = new THREE.Mesh(new THREE.CylinderGeometry(16.5, 16.5, 1.4, 10), mesaTopMat);
+    mcap.position.set(mx, 13.4, mz); scene.add(mcap);
+    circleColliders.push({ x: mx, z: mz, r: 20, name: 'a mesa' });
+  }
+  const cactusMat = new THREE.MeshStandardMaterial({ color: 0x3d7a3a, roughness: 0.9 });
+  for (let i = 0; i < 12; i++) {
+    const cx = COUNTRY2_OX + rand(-115, 115), cz = rand(-115, 115);
+    if (!clearOfRoads(cx, cz, 1)) continue;
+    const cg = new THREE.Group();
+    const ch = rand(2, 3.4);
+    const main = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.36, ch, 8), cactusMat);
+    main.position.y = ch / 2; main.castShadow = true; cg.add(main);
+    const armH = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.9, 7), cactusMat);
+    armH.rotation.z = Math.PI / 2; armH.position.set(0.55, ch * 0.62, 0); cg.add(armH);
+    const armV = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.22, 1.1, 7), cactusMat);
+    armV.position.set(0.95, ch * 0.62 + 0.45, 0); cg.add(armV);
+    cg.position.set(cx, 0, cz); cg.rotation.y = rand(0, 6.28); scene.add(cg);
+    circleColliders.push({ x: cx, z: cz, r: 0.5, name: 'a cactus' });
+  }
+}
+
 /* ---------- people ---------- */
 function makePerson(shirtColor, pantsColor) {
   const g = new THREE.Group();
@@ -1203,10 +1428,16 @@ function updateDriving(dt) {
   const fwdSpeed = car.vel.dot(fwd);
   const latSpeed = car.vel.dot(right);
 
-  const gas = keys['KeyW'] || keys['ArrowUp'];
+  const gasRaw = keys['KeyW'] || keys['ArrowUp'];
+  const gas = gasRaw && (car.fuel ?? 100) > 0; // empty tank = no throttle
   const brakeKey = keys['KeyS'] || keys['ArrowDown'];
   const handbrake = keys['Space'];
   const steerIn = (keys['KeyA'] || keys['ArrowLeft'] ? 1 : 0) - (keys['KeyD'] || keys['ArrowRight'] ? 1 : 0);
+  // fuel burns while driving (faster the harder you push it)
+  car.fuel = clamp((car.fuel ?? 100) - dt * (0.3 + Math.abs(fwdSpeed) * 0.035 + (gasRaw ? 0.35 : 0)), 0, 100);
+  if (car.fuel <= 20 && !car._lowWarned) { car._lowWarned = true; showMsg('⛽ Low fuel! Find a gas station!', 2200); }
+  if (car.fuel > 30) car._lowWarned = false;
+  if (car.fuel <= 0 && !car._fuelOutMsg) { car._fuelOutMsg = true; showMsg('⛽ Out of fuel! Coast to a stop — walk to a gas station... or reset (↺ gives you emergency fuel)', 3200); }
 
   let damageFactor = 1 - clamp(car.damage / 130, 0, 0.55);
   const offroad = !onRoad(car.group.position.x, car.group.position.z) && !onSidewalk(car.group.position.x, car.group.position.z);
@@ -1222,7 +1453,7 @@ function updateDriving(dt) {
   car.vel.multiplyScalar(Math.max(0, 1 - drag * dt * 0.55));
   if (!gas && !brakeKey && Math.abs(fwdSpeed) < 0.4) car.vel.multiplyScalar(Math.max(0, 1 - 3 * dt));
   // grip: kill lateral slide unless handbraking
-  const grip = handbrake ? 1.1 : spec.grip;
+  const grip = (handbrake ? 1.1 : spec.grip) * weatherGrip; // rain/snow = slippery
   const latAfter = latSpeed * Math.exp(-grip * dt);
   car.vel.addScaledVector(right, latAfter - latSpeed);
   // steering: less at speed, more with handbrake
@@ -1450,6 +1681,7 @@ function updateFoot(dt) {
     }
     if (nearCar.exploded && nearCar.damage < 85) {
       nearCar.exploded = false; nearCar.fuse = 0; nearCar._landedSmoke = false;
+      nearCar.fuel = Math.max(nearCar.fuel || 0, 40);
       if (nearCar.paintMat && nearCar.colorHex !== undefined) nearCar.paintMat.color.set(nearCar.colorHex);
       nearCar.group.scale.set(1, 1, 1);
       showMsg('🔧 Repaired! Good as new... mostly.', 1800);
@@ -1514,7 +1746,7 @@ function updateFlight(dt) {
   const car = currentCar;
   if (car.exploded) return 0; // a wrecked airplane can't fly (it falls in updateExplosions)
   const pos = car.group.position;
-  const gas = keys['KeyW'] || keys['ArrowUp'];
+  const gas = (keys['KeyW'] || keys['ArrowUp']) && (car.fuel ?? 100) > 0;
   const brakeKey = keys['KeyS'] || keys['ArrowDown'];
   const steerIn = (keys['KeyA'] || keys['ArrowLeft'] ? 1 : 0) - (keys['KeyD'] || keys['ArrowRight'] ? 1 : 0);
   if (gas) car.throttle = clamp(car.throttle + dt * 0.55, 0, 1);
@@ -1533,6 +1765,8 @@ function updateFlight(dt) {
   if (car._takeoff) { car.throttle = Math.max(car.throttle, 0.85); if (pos.y > 25) car._takeoff = false; }
   if (car._landing && !onGround) car.throttle = Math.max(0, car.throttle - dt * 0.6);
   if (onGround) car._landing = false;
+  car.fuel = clamp((car.fuel ?? 100) - dt * (0.25 + car.throttle * 1.15), 0, 100);
+  if ((car.fuel || 0) <= 0) car.throttle = 0;
   const targetSpeed = car.throttle * 62;
   car._flySpeed = lerp(car._flySpeed || 0, targetSpeed, 1 - Math.exp(-(onGround ? 0.8 : 1.4) * dt));
   const speed = car._flySpeed;
@@ -1633,6 +1867,12 @@ function updateTraffic(dt, t) {
     const desired = Math.atan2(_v3.x, _v3.z);
     // slow for the corner
     let sp = car.speed;
+    car.fuel = clamp((car.fuel ?? 100) - dt * 0.35, 0, 100);
+    if ((car.fuel || 0) <= 0) { // out of fuel: coast to a stop, then quietly "refuel" a while later
+      sp = 0;
+      car._deadT = (car._deadT || 0) + dt;
+      if (car._deadT > 8) { car.fuel = 60; car._deadT = 0; }
+    }
     const angDiff = Math.abs(((desired - car.heading + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
     if (angDiff > 0.5) sp *= 0.45;
     car.heading = angleLerp(car.heading, desired, 1 - Math.exp(-2.4 * dt));
@@ -1894,7 +2134,7 @@ function showGameOver() {
   $('againBtn').focus();
 }
 function respawnAtHome() {
-  playerCar.damage = 0; playerCar.exploded = false; playerCar.fuse = 0;
+  playerCar.damage = 0; playerCar.exploded = false; playerCar.fuse = 0; playerCar.fuel = 100;
   if (playerCar.paintMat) playerCar.paintMat.color.set(0x9e2b25);
   playerCar.group.scale.set(1, 1, 1);
   playerCar.group.position.set(HOME_SPAWN.x, 0, HOME_SPAWN.z);
@@ -2015,7 +2255,11 @@ function updatePrompt() {
     } else {
       const body = nearCar.damage > 5 ? ` · ${Math.round(nearCar.damage)}% damaged` : '';
       const verb = nearCar.isPlane ? 'fly' : 'drive';
-      text = `Press E — ${verb} the ${carLabel(nearCar)}${body}` + (nearCar.damage > 0 ? ' · hold R to repair' : '');
+      const atStation = gasStations.some(s => Math.hypot(nearCar.group.position.x - s.x, nearCar.group.position.z - s.z) < 9.5);
+      text = `Press E — ${verb} the ${carLabel(nearCar)}${body}` +
+        (atStation && (nearCar.fuel ?? 100) < 100 ? ' · ⛽ refueling…'
+          : gasStations.some(s => Math.hypot(playerPerson.group.position.x - s.x, playerPerson.group.position.z - s.z) < 12) && (nearCar.fuel ?? 100) < 100 ? ' · drive onto the forecourt to refuel ⛽'
+          : nearCar.damage > 0 ? ' · hold R to repair' : '');
     }
   } else {
     text = 'Walk to a car, then press E to drive it';
@@ -2184,6 +2428,11 @@ function updateHUD(fwdSpeed) {
   const dmg = driving ? currentCar.damage : (nearCar ? nearCar.damage : currentCar.damage);
   $('damageFill').style.width = clamp(dmg, 0, 100) + '%';
   $('damagePct').textContent = Math.round(dmg) + '%';
+  const fc = driving ? currentCar : (nearCar || currentCar);
+  const fv = clamp(fc.fuel ?? 100, 0, 100);
+  $('fuelFill').style.width = fv + '%';
+  $('fuelFill').style.background = fv <= 20 ? '#e5484d' : '#e8a33a';
+  $('fuelPct').textContent = Math.round(fv) + '%';
   updatePrompt();
 }
 
@@ -2205,6 +2454,11 @@ window.addEventListener('keydown', e => {
   }
   if (e.code === 'KeyH' && driving) hornSound();
   if (e.code === 'KeyM') toggleMute();
+  if (e.code === 'KeyV') {
+    weatherIdx = (weatherIdx + 1) % WEATHERS.length;
+    applyWeather();
+    showMsg('🌦️ Weather: ' + WEATHERS[weatherIdx] + (weatherIdx === 2 ? ' — roads are slippery!' : weatherIdx === 3 ? ' — snow everywhere, grip is low!' : ''), 2000);
+  }
 });
 window.addEventListener('keyup', e => {
   keys[e.code] = false;
@@ -2247,6 +2501,7 @@ function toggleMute() {
   $('soundBtn').textContent = muted ? '🔇 Muted' : '🔊 Sound';
   $('soundBtn').setAttribute('aria-pressed', String(!muted));
   if (engineGain) engineGain.gain.value = 0;
+  if (rainGain && audioCtx) rainGain.gain.setTargetAtTime(muted ? 0 : (weatherIdx === 2 ? 0.045 : 0), audioCtx.currentTime, 0.2);
 }
 $('soundBtn').addEventListener('click', () => { toggleMute(); canvas.focus(); });
 $('helpBtn').addEventListener('click', () => $('help').classList.remove('hidden'));
@@ -2259,6 +2514,7 @@ $('resetBtn').addEventListener('click', () => {
   const s = pick(spots);
   car.group.position.set(s[0], 0, s[1]); car.heading = s[2]; car.group.rotation.y = s[2];
   car.damage = Math.max(0, car.damage - 25);
+  car.fuel = Math.max(car.fuel || 0, 35); // emergency splash of fuel so you're never stranded for good
   camYawOff = 0;
   clearPoliceChase(false);
   showMsg('↺ Car reset to the road', 1300);
@@ -2308,6 +2564,21 @@ function loop(now) {
     try { updateHouseDoors(dt); } catch (e) { if (!window.__houseErr) { window.__houseErr = 1; console.error('house update failed', e); } }
     try { updateExplosions(dt); } catch (e) { if (!window.__boomErr) { window.__boomErr = 1; console.error('explosion update failed', e); } }
     try { updatePickables(dt); } catch (e) { if (!window.__pickErr) { window.__pickErr = 1; console.error('pickable update failed', e); } }
+    // refuel while stopped at a gas station (driving it, or parked at the pumps on foot)
+    try {
+      const rc = driving ? currentCar : nearCar;
+      if (rc && !rc.exploded && (rc.fuel ?? 100) < 100) {
+        const inZone = gasStations.some(s => Math.hypot(rc.group.position.x - s.x, rc.group.position.z - s.z) < 9.5);
+        const slowEnough = rc.isPlane ? (rc._flySpeed || 0) < 2 : rc.vel.length() < 1.2;
+        if (inZone && slowEnough) {
+          if (rc.fuel < 95) rc._fuelFullMsg = false;
+          rc.fuel = Math.min(100, (rc.fuel || 0) + 15 * dt);
+          if (rc.fuel > 30) rc._lowWarned = false;
+          if (rc.fuel > 10) rc._fuelOutMsg = false;
+          if (rc.fuel >= 100 && !rc._fuelFullMsg) { rc._fuelFullMsg = true; showMsg('⛽ Tank full — good to go!', 1800); }
+        }
+      }
+    } catch (e) { if (!window.__fuelErr) { window.__fuelErr = 1; console.error('refuel failed', e); } }
     if (gameOverTimer > 0) { gameOverTimer -= dt; if (gameOverTimer <= 0) showGameOver(); }
   }
 
@@ -2338,6 +2609,17 @@ function loop(now) {
 
   // clouds drift
   for (const c of clouds) { c.position.x += dt * 0.7; if (c.position.x > 240) c.position.x = -240; }
+  // rain/snow falls around the camera
+  if (precip.visible) {
+    precip.position.set(camera.position.x, 0, camera.position.z);
+    const arr = precipGeo.getAttribute('position');
+    for (let i = 0; i < PRECIP_N; i++) {
+      let y = arr.getY(i) - precipSpeed * dt;
+      if (y < 0) y += 30;
+      arr.setY(i, y);
+    }
+    arr.needsUpdate = true;
+  }
   // traffic lights cycle (same phases the cars obey)
   for (const tl of trafficLights) {
     const s = signalState(tl.off, tl.axis);

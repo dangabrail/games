@@ -17,7 +17,7 @@
 
   <div id="hud" class="hidden">
     <div id="topbar">
-      <div class="brand"><strong>Real Streets 3D</strong><span id="modeVal">🚗 Driving</span></div>
+      <div class="brand"><strong>Real Streets 3D</strong><span id="modeVal">🚗 Driving</span><span id="weatherVal">☀️ Sunny</span></div>
       <div id="topbtns">
         <button id="helpBtn" type="button">? Help</button>
         <button id="soundBtn" type="button" aria-pressed="true">🔊 Sound</button>
@@ -32,6 +32,8 @@
       <div id="gearVal">D</div>
       <div id="damageWrap"><label>Damage <span id="damagePct">0%</span></label>
         <div id="damageBar"><div id="damageFill"></div></div>
+        <label style="margin-top:5px">Fuel <span id="fuelPct">100%</span></label>
+        <div id="fuelBar"><div id="fuelFill"></div></div>
         <div id="carName">Everyday sedan</div>
       </div>
     </div>
@@ -65,6 +67,9 @@
         <li><b>Police</b> — hit a police car and they come after you. Outrun them (get 55m away for 6 seconds) or reset to lose them.</li>
         <li><b>💥 100% damage</b> — you get 5 seconds of fire and beeping to GET OUT (E) before the car explodes. Repair a wreck on foot by holding R.</li>
         <li><b>✈️ Airport</b> — far east of town (past the last road). Walk/drive to the runway, press E at the airplane, W = throttle, A/D = turn, S = slow down, SPACE = take off (on the ground) / land (in the air) — press again to cancel. The camera stays behind your airplane. Fly east across the ocean to the other country (sand, terracotta houses), land on its runway, and fly the orange airplane back home.</li>
+        <li><b>⛽ Fuel</b> — your tank drains as you drive/fly. Stop at a gas station (canopy + pumps, in the neighbourhood blocks) and it refills while you're stopped there. Running dry means coasting to a stop — the ↺ reset gives you emergency fuel.</li>
+        <li><b>V</b> — change the weather: Sunny → Cloudy → Rain → Snow → Fog. Rain and snow make the roads slippery!</li>
+        <li><b>Places to explore</b> — mountains with snow caps up north, beach with palms down south, forest west, a pond south-east, and desert mesas in the other country.</li>
         <li><b>Space</b> — handbrake while driving, jump while walking.</li>
         <li><b>Shift</b> — run while walking.</li>
         <li><b>C</b> — change camera (chase / far / hood).</li>
@@ -100,11 +105,11 @@
       </ul>
       <p class="nonitro">No nitro. No weapons. Just the street.</p>
       <button id="playBtn" type="button">Start driving</button>
-      <p class="version">Version <span id="version">0.12.9</span></p>
+      <p class="version">Version <span id="version">0.13.0</span></p>
     </div>
   </div>
 </div>
-<script type="module" src="game.js?v=30"></script>
+<script type="module" src="game.js?v=31"></script>
 <script>
   fetch('../VERSION?t=' + Date.now(), { cache: 'no-store' })
     .then(function (r) { return r.text(); })
