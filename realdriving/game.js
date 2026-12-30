@@ -1809,6 +1809,40 @@ function respawnAtHome() {
   canvas.focus();
 }
 
+/* ---------- vehicles can't merge into each other ---------- */
+function vehicleCircle(car, front) {
+  const off = (car.isPlane ? 3.6 : car.spec.len * 0.28) * (front ? 1 : -1);
+  return {
+    x: car.group.position.x + Math.sin(car.heading) * off,
+    z: car.group.position.z + Math.cos(car.heading) * off,
+    r: car.isPlane ? 1.6 : Math.max(car.spec.wid * 0.62, 1.05),
+  };
+}
+function separateVehicles() {
+  const movable = new Set(trafficCars);
+  for (let i = 0; i < allVehicles.length; i++) {
+    for (let j = i + 1; j < allVehicles.length; j++) {
+      const a = allVehicles[i], b = allVehicles[j];
+      if (driving && (a === currentCar || b === currentCar)) continue; // driving code handles your collisions (with damage)
+      if ((a.isPlane && a.group.position.y > 4) || (b.isPlane && b.group.position.y > 4)) continue; // flying over cars
+      const aMove = movable.has(a) && !a.exploded ? 1 : 0;
+      const bMove = movable.has(b) && !b.exploded ? 1 : 0;
+      const totalW = aMove + bMove;
+      if (!totalW) continue; // two parked vehicles never move
+      for (const fa of [1, -1]) for (const fb of [1, -1]) {
+        const ca = vehicleCircle(a, fa > 0), cb = vehicleCircle(b, fb > 0);
+        const dx = cb.x - ca.x, dz = cb.z - ca.z;
+        const d = Math.hypot(dx, dz), min = ca.r + cb.r;
+        if (d < min && d > 0.001) {
+          const overlap = min - d, nx = dx / d, nz = dz / d;
+          if (aMove) { a.group.position.x -= nx * overlap * (aMove / totalW); a.group.position.z -= nz * overlap * (aMove / totalW); }
+          if (bMove) { b.group.position.x += nx * overlap * (bMove / totalW); b.group.position.z += nz * overlap * (bMove / totalW); }
+        }
+      }
+    }
+  }
+}
+
 /* ---------- enter / exit ---------- */
 function toggleCar() {
   if (driving) {
@@ -2159,6 +2193,7 @@ function loop(now) {
     }
     // guards: a glitch in traffic/doors must never freeze the whole game
     try { updateTraffic(dt, elapsed); } catch (e) { if (!window.__trafficErr) { window.__trafficErr = 1; console.error('traffic update failed', e); } }
+    try { separateVehicles(); } catch (e) { if (!window.__sepErr) { window.__sepErr = 1; console.error('vehicle separation failed', e); } }
     updatePedestrians(dt);
     try { updateHouseDoors(dt); } catch (e) { if (!window.__houseErr) { window.__houseErr = 1; console.error('house update failed', e); } }
     try { updateExplosions(dt); } catch (e) { if (!window.__boomErr) { window.__boomErr = 1; console.error('explosion update failed', e); } }
