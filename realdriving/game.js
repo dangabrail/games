@@ -108,18 +108,23 @@ const WORLD = 182;                       // half-size of the (expanded) neighbou
 const ROADS = [-150, -90, -30, 30, 90, 150]; // road centre lines (x and z)
 const COUNTRY2_OX = 700;                 // second country sits 700m east across the ocean
 function clampToCountry(pos) {
-  const ox = pos.x > 380 ? COUNTRY2_OX : 0;
-  const half = ox ? 132 : WORLD;
-  pos.x = clamp(pos.x, ox - half + 1.5, ox + half - 1.5);
-  pos.z = clamp(pos.z, -half + 1.5, half - 1.5);
-  // beach gaps in the south hedge let you drive/wade out into the shallows
-  if (!ox && pos.x > -72 && pos.x < 92) pos.z = Math.min(pos.z, 215);
-  if (ox && pos.x > ox - 42 && pos.x < ox + 42) pos.z = Math.min(pos.z, 168);
+  // no invisible walls: you can drive/walk out into the ocean in any direction
+  pos.x = clamp(pos.x, -340, 1020);
+  pos.z = clamp(pos.z, -340, 340);
 }
 function waterDepth(x, z) {
-  // how deep the water is here (0 on land, up to 2.4m out at sea)
-  if (x < 380) return z > 176 ? clamp((z - 176) / 10, 0, 1) * 2.4 : 0;
-  return z > 128 ? clamp((z - 128) / 10, 0, 1) * 2.4 : 0;
+  // how deep the water is here (0 on land, up to 2.4m out at sea, deepening past every shoreline)
+  if (x < 380) {
+    if (x > 34 && x < 56 && z < 0 && z >= -207) return 0; // mountain pass land stays dry
+    let d = 0;
+    if (z > 176) d = Math.max(d, clamp((z - 176) / 10, 0, 1) * 2.4);
+    d = Math.max(d, clamp((Math.max(Math.abs(x), Math.abs(z)) - WORLD) / 10, 0, 1) * 2.4);
+    return d;
+  }
+  let d = 0;
+  if (z > 128) d = Math.max(d, clamp((z - 128) / 10, 0, 1) * 2.4);
+  d = Math.max(d, clamp((Math.max(Math.abs(x - COUNTRY2_OX), Math.abs(z)) - 132) / 10, 0, 1) * 2.4);
+  return d;
 }
 const ROAD_W = 14;
 const houseColliders = [];               // wall segments {minX,maxX,minZ,maxZ, name}
@@ -145,7 +150,7 @@ function box(w, h, d, mat, x = 0, y = 0, z = 0, cast = true, recv = true) {
 
 /* ground */
 {
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(WORLD * 2 + 60, WORLD * 2 + 60), M.grass);
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(WORLD * 2, WORLD * 2), M.grass);
   ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true;
   scene.add(ground);
   // a dirt lot in one corner — the "dirty" bit
@@ -633,13 +638,7 @@ function applyWeather() {
 }
 applyWeather();
 
-/* perimeter hedge + fence so you can't leave the neighbourhood */
-{
-  const hedgeMat = new THREE.MeshStandardMaterial({ color: 0x33491f, roughness: 1 });
-  const mk = (w, d, x, z) => { const m = box(w, 2.2, d, hedgeMat, x, 1.1, z, false); scene.add(m); };
-  mk(WORLD * 2 + 8, 2, 0, -WORLD - 1); mk(113, 2, -126.5, WORLD + 1); mk(93, 2, 136.5, WORLD + 1); // south hedge has a beach gap (x -70..90)
-  mk(2, WORLD * 2 + 8, -WORLD - 1, 0); mk(2, WORLD * 2 + 8, WORLD + 1, 0);
-}
+/* no perimeter hedge — the land ends at the shoreline and the ocean is open (drive/wade in anywhere) */
 
 /* ---------- cars (everyday vehicles) ---------- */
 const CAR_TYPES = {
@@ -987,7 +986,7 @@ const C2_COLORS = [0xe8b820, 0xd96a3a, 0x3a9e8a, 0xe8e0d0, 0xb84a6e, 0x4a7ab8, 0
 const c2Lots = [];
 {
   const OX = COUNTRY2_OX;
-  const sand = new THREE.Mesh(new THREE.PlaneGeometry(330, 330),
+  const sand = new THREE.Mesh(new THREE.PlaneGeometry(264, 264),
     new THREE.MeshStandardMaterial({ map: dirtTex, color: 0xd3b57e, roughness: 1 }));
   sand.rotation.x = -Math.PI / 2; sand.position.set(OX, 0.01, 0); sand.receiveShadow = true; scene.add(sand);
   for (const r of [-60, 0, 60]) {
@@ -1028,7 +1027,7 @@ const c2Lots = [];
   }
   // perimeter hedge
   const hk = (w, d, hx, hz) => { const m = box(w, 2.2, d, M.hedge, hx, 1.1, hz, false); scene.add(m); };
-  hk(268, 2, OX, -132); hk(94, 2, OX - 87, 132); hk(94, 2, OX + 87, 132); hk(2, 268, OX - 132, 0); hk(2, 268, OX + 132, 0); // south beach gap
+  // (no perimeter hedge in country 2 either — open shoreline all around)
   // airport of country 2: runway along X at z=0
   const runway2 = new THREE.Mesh(new THREE.PlaneGeometry(120, 16), M.asphalt);
   runway2.rotation.x = -Math.PI / 2; runway2.position.set(OX + 150, 0.045, 0); runway2.receiveShadow = true; scene.add(runway2);
@@ -1159,6 +1158,7 @@ function makePalm(x, z) {
   const rockMats = [0x9aa0a4, 0x8a8d90, 0xa8a29a].map(c => new THREE.MeshStandardMaterial({ map: dirtTex, color: c, roughness: 1 }));
   const snowMat = new THREE.MeshStandardMaterial({ color: 0xf4f7fa, roughness: 0.9 });
   for (let x = -178; x <= 178; x += rand(24, 34)) {
+    if (Math.abs(x - 45) < 30) continue; // the PASS: clear gap through the range
     const h = rand(24, 42), r = rand(17, 27), z = -174 + rand(-5, 5);
     const cone = new THREE.Mesh(new THREE.ConeGeometry(r, h, 7), pick(rockMats));
     cone.position.set(x, h / 2 - 1, z); cone.rotation.y = rand(0, 3); scene.add(cone);
@@ -1168,6 +1168,7 @@ function makePalm(x, z) {
   }
   const hillMat = new THREE.MeshStandardMaterial({ color: 0x6b7a5a, roughness: 1 });
   for (let x = -170; x <= 170; x += rand(26, 36)) {
+    if (Math.abs(x - 45) < 26) continue; // pass corridor stays clear of foothills too
     const h = rand(9, 16), r = rand(10, 16), z = -158 + rand(-4, 4);
     const cone = new THREE.Mesh(new THREE.ConeGeometry(r, h, 8), hillMat);
     cone.position.set(x, h / 2 - 1, z); scene.add(cone);
@@ -1329,6 +1330,7 @@ let beachFoam = null;
   // far backdrop peaks (beyond the hedge, for depth in the fog)
   const farMat = new THREE.MeshStandardMaterial({ color: 0x7d8aa0, roughness: 1 });
   for (let x = -200; x <= 200; x += rand(34, 48)) {
+    if (Math.abs(x - 45) < 42) continue; // pass vista stays open
     const h = rand(38, 58), r = rand(24, 36);
     const cone = new THREE.Mesh(new THREE.ConeGeometry(r, h, 7), farMat);
     cone.position.set(x, h / 2 - 2, -198 + rand(-6, 6)); scene.add(cone);
@@ -1337,6 +1339,7 @@ let beachFoam = null;
   const screeMat = new THREE.MeshStandardMaterial({ map: dirtTex, color: 0x9a9da2, roughness: 1 });
   for (let i = 0; i < 26; i++) {
     const sx = rand(-175, 175), sz = rand(-168, -156), sr = rand(0.8, 2.4);
+    if (Math.abs(sx - 45) < 18) continue; // keep boulders off the pass road
     const rock = new THREE.Mesh(new THREE.SphereGeometry(sr, 9, 7), screeMat);
     rock.scale.y = 0.55; rock.position.set(sx, sr * 0.32, sz); rock.rotation.y = rand(0, 3);
     rock.castShadow = true; scene.add(rock);
@@ -1346,6 +1349,27 @@ let beachFoam = null;
   const trailPts = [[-150, -152], [-110, -163], [-70, -150], [-30, -164], [10, -151], [50, -163], [90, -152], [130, -164], [165, -155]];
   for (let i = 0; i < trailPts.length - 1; i++) pathSeg(trailPts[i][0], trailPts[i][1], trailPts[i + 1][0], trailPts[i + 1][1], 5);
   makeSign(-153, -149, 0, '#7a5a34', 'TRAIL');
+}
+
+/* ---------- mountain PASS: a clear dirt road through the range to a summit overlook ---------- */
+{
+  const passMat = new THREE.MeshStandardMaterial({ map: dirtTex, color: 0xa88a5e, roughness: 1 });
+  const segP = (x1, z1, x2, z2, w = 6) => {
+    const len = Math.hypot(x2 - x1, z2 - z1);
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.06, len), passMat);
+    m.position.set((x1 + x2) / 2, 0.03, (z1 + z2) / 2);
+    m.rotation.y = Math.atan2(x2 - x1, z2 - z1);
+    m.receiveShadow = true; scene.add(m);
+  };
+  segP(44, -138, 54, -154);
+  segP(54, -154, 40, -168);
+  segP(40, -168, 47, -182);
+  segP(47, -182, 45, -198);
+  const passLand = new THREE.Mesh(new THREE.BoxGeometry(26, 0.05, 36), M.grass);
+  passLand.position.set(45, 0.01, -196); passLand.receiveShadow = true; scene.add(passLand);
+  const pad = new THREE.Mesh(new THREE.CircleGeometry(9, 20), passMat);
+  pad.rotation.x = -Math.PI / 2; pad.position.set(45, 0.04, -198); pad.receiveShadow = true; scene.add(pad);
+  makeSign(38, -160, 0, '#7a5a34', 'PASS');
 }
 
 /* ---------- people ---------- */
