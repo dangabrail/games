@@ -1951,6 +1951,10 @@ function updateFlight(dt) {
   if (car._takeoff && car.engineOn !== false) { car.throttle = Math.max(car.throttle, 0.85); if (pos.y > 25) car._takeoff = false; }
   if (car._landing && !onGround) car.throttle = Math.max(0, car.throttle - dt * 0.6);
   if (onGround) car._landing = false;
+  // autopilot cruise: hands off the throttle and she holds ~53 m/s herself (SPACE handles take-off/landing)
+  if (!onGround && !gas && !brakeKey && !car._landing && car.engineOn !== false && (car.fuel ?? 100) > 0) {
+    car.throttle = lerp(car.throttle, 0.85, 1 - Math.exp(-0.4 * dt));
+  }
   car.fuel = clamp((car.fuel ?? 100) - dt * (0.25 + car.throttle * 1.15), 0, 100);
   if ((car.fuel || 0) <= 0) car.throttle = 0;
   if (car.engineOn === false) car.throttle = 0; // engine off = glide down
@@ -1964,7 +1968,12 @@ function updateFlight(dt) {
   car.group.rotation.z = lerp(car.group.rotation.z || 0, onGround ? 0 : steerIn * 0.5, 1 - Math.exp(-5 * dt));
   // climb/sink: lifts off above ~27 m/s; landing mode (Space) descends gently at -4.5 m/s
   let targetVy = speed > 27 ? clamp((speed - 27) * 0.32, 0, 11) : (onGround ? 0 : -3);
-  if (car._landing && !onGround) targetVy = -4.5;
+  if (!onGround && !car._landing) {
+    // autopilot altitude hold at ~45m (sinks gently only if stalling)
+    const holdVy = clamp((45 - pos.y) * 0.3, -3.5, 9);
+    targetVy = speed > 27 ? holdVy : Math.min(holdVy, -3);
+  }
+  if (car._landing && !onGround) targetVy = pos.y < 7 ? -1.8 : -4.5; // gentle flare near the ground
   car.vy = lerp(car.vy || 0, targetVy, 1 - Math.exp(-2 * dt));
   const fwd = new THREE.Vector3(Math.sin(car.heading), 0, Math.cos(car.heading));
   pos.addScaledVector(fwd, speed * dt);
@@ -2157,7 +2166,7 @@ function spawnBombMesh(start, vel, fuseDelay) {
 }
 function dropBomb(dir = 1) { // dir=1 forward (B), dir=-1 backward (Q)
   if (bombStock < 1) {
-    const waitS = Math.max(1, Math.ceil((1 - bombStock) * 5));
+    const waitS = Math.max(1, Math.ceil((1 - bombStock) * 2));
     showMsg(`⏳ Bomb reloading… next one in ${waitS}s`, 1400);
     return;
   }
@@ -2270,7 +2279,7 @@ function explodeBombAt(p) {
   blastHousesAt(p, 6); // houses within the blast are completely blown up (its message shows last)
 }
 function updateBombs(dt) {
-  if (bombStock < 5) bombStock = Math.min(5, bombStock + dt / 5); // one bomb back every 5 seconds
+  if (bombStock < 5) bombStock = Math.min(5, bombStock + dt / 2); // one bomb back every 2 seconds
   for (let i = bombs.length - 1; i >= 0; i--) {
     const b = bombs[i];
     if (!b.landed) {
