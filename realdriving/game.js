@@ -2196,7 +2196,6 @@ function explodeBombAt(p) {
     new THREE.MeshStandardMaterial({ color: 0x1c1c1c, transparent: true, opacity: 0.75, roughness: 1 }));
   scorch.rotation.x = -Math.PI / 2; scorch.position.set(p.x, 0.055, p.z); scorch.receiveShadow = true;
   scene.add(scorch); scorches.push({ mesh: scorch, age: 0 });
-  blastHousesAt(p, 6); // houses within the blast are completely blown up
   // blast damage to vehicles (may set off their 5-second fuses — chain reactions!)
   for (const v of allVehicles) {
     if (v.exploded) continue;
@@ -2218,6 +2217,7 @@ function explodeBombAt(p) {
   }
   if (pd < 18) shake = Math.max(shake, 0.8);
   showMsg('💥 BOOM!', 1600);
+  blastHousesAt(p, 6); // houses within the blast are completely blown up (its message shows last)
 }
 function updateBombs(dt) {
   if (bombStock < 5) bombStock = Math.min(5, bombStock + dt / 5); // one bomb back every 5 seconds
