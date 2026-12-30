@@ -464,6 +464,13 @@ for (const lot of houseLots) if (Math.random() < 0.7) makeTree(lot.x + rand(-9, 
 for (let i = 0; i < 7; i++) makeTree(rand(-174, -154), rand(154, 174), Math.random() < 0.3); // dirt lot scrub
 
 const trafficLights = [];
+const intersections = []; // {x,z,off} — traffic cars stop at red lights here
+function signalState(off, axis) {
+  // 12s cycle: NS green 0-5, NS amber 5-6, EW green 6-11, EW amber 11-12
+  const t = (((elapsed || 0) + off) % 12 + 12) % 12;
+  if (axis === 'NS') return t < 5 ? 'green' : t < 6 ? 'amber' : 'red';
+  return t >= 6 && t < 11 ? 'green' : t >= 11 ? 'amber' : 'red';
+}
 function makeLamp(x, z, ry) {
   const g = new THREE.Group();
   const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.13, 5.4, 8), M.pole);
@@ -489,13 +496,15 @@ function makeTrafficLight(x, z, ry, phase) {
   });
   g.position.set(x, 0, z); g.rotation.y = ry; scene.add(g);
   circleColliders.push({ x, z, r: 0.35, name: 'a traffic light' });
-  trafficLights.push({ lamps, phase });
+  trafficLights.push({ lamps, off: phase, axis: Math.abs(ry - Math.PI / 2) < 0.1 ? 'EW' : 'NS' });
 }
 for (const rx of ROADS) for (const rz of ROADS) {
   makeLamp(rx + 8.4, rz + 8.4, Math.PI);
   makeLamp(rx - 8.4, rz - 8.4, 0);
-  makeTrafficLight(rx + 8.2, rz - 8.2, Math.PI / 2, rand(0, 12));
-  makeTrafficLight(rx - 8.2, rz + 8.2, -Math.PI / 2, rand(0, 12));
+  const off = (((rx + rz) / 60) % 12 + 12) % 12;
+  intersections.push({ x: rx, z: rz, off });
+  makeTrafficLight(rx + 8.2, rz - 8.2, Math.PI / 2, off);
+  makeTrafficLight(rx - 8.2, rz + 8.2, -Math.PI / 2, off);
 }
 for (let i = 0; i < 8; i++) { // hydrants + mailboxes (on the sidewalk, never in the road)
   const r = pick(ROADS), side = pick([-1, 1]);
@@ -901,6 +910,10 @@ const c2Lots = [];
   for (const rx of [-60, 0, 60]) for (const rz of [-60, 0, 60]) {
     makeLamp(OX + rx + 8.4, rz + 8.4, Math.PI);
     makeLamp(OX + rx - 8.4, rz - 8.4, 0);
+    const off2 = (((rx + rz) / 60) % 12 + 12) % 12;
+    intersections.push({ x: OX + rx, z: rz, off: off2 });
+    makeTrafficLight(OX + rx + 8.2, rz - 8.2, Math.PI / 2, off2);
+    makeTrafficLight(OX + rx - 8.2, rz + 8.2, -Math.PI / 2, off2);
   }
   // perimeter hedge
   const hk = (w, d, hx, hz) => { const m = box(w, 2.2, d, M.hedge, hx, 1.1, hz, false); scene.add(m); };
@@ -1625,6 +1638,21 @@ function updateTraffic(dt, t) {
     car.heading = angleLerp(car.heading, desired, 1 - Math.exp(-2.4 * dt));
     // keep position snapped to lane path but allow bump offset
     const fx = Math.sin(car.heading), fz = Math.cos(car.heading);
+    // obey the traffic light at the next intersection (stop on red/amber, go on green)
+    {
+      const axis = Math.abs(fz) > Math.abs(fx) ? 'NS' : 'EW';
+      for (const inx of intersections) {
+        const dx2 = inx.x - pos.x, dz2 = inx.z - pos.z;
+        const aheadDt = dx2 * fx + dz2 * fz;
+        if (aheadDt < 1.2 || aheadDt > 16) continue;
+        const latDt = Math.abs(dx2 * fz - dz2 * fx);
+        if (latDt > 5) continue;
+        const sig = signalState(inx.off, axis);
+        if (sig === 'amber' && aheadDt < 6) break; // too close to stop safely — proceed
+        if (sig !== 'green') sp = Math.min(sp, clamp((aheadDt - 5) * 1.1, 0, car.speed));
+        break;
+      }
+    }
     pos.x += fx * sp * dt; pos.z += fz * sp * dt;
     // gentle lane pull toward the straight line to target so corners look tidy
     pos.addScaledVector(_v3.normalize(), sp * dt * 0.35);
@@ -2310,10 +2338,10 @@ function loop(now) {
 
   // clouds drift
   for (const c of clouds) { c.position.x += dt * 0.7; if (c.position.x > 240) c.position.x = -240; }
-  // traffic lights cycle
+  // traffic lights cycle (same phases the cars obey)
   for (const tl of trafficLights) {
-    const phase = ((elapsed + tl.phase) % 12);
-    const state = phase < 5 ? 2 : phase < 6.5 ? 1 : 0; // green, amber, red
+    const s = signalState(tl.off, tl.axis);
+    const state = s === 'green' ? 2 : s === 'amber' ? 1 : 0;
     tl.lamps.forEach((lamp, i) => { lamp.material.emissiveIntensity = i === state ? 2.4 : 0.12; });
   }
   // police car of the *player* when driven flashes too
