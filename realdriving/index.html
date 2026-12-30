@@ -19,6 +19,7 @@
     <div id="topbar">
       <div class="brand"><strong>Real Streets 3D</strong><span id="modeVal">🚗 Driving</span><span id="weatherVal">☀️ Sunny</span></div>
       <div id="topbtns">
+        <button id="engineBtn" type="button">⏻ Engine: ON</button>
         <button id="helpBtn" type="button">? Help</button>
         <button id="soundBtn" type="button" aria-pressed="true">🔊 Sound</button>
         <button id="resetBtn" type="button">↺ Reset car</button>
@@ -34,6 +35,7 @@
         <div id="damageBar"><div id="damageFill"></div></div>
         <label style="margin-top:5px">Fuel <span id="fuelPct">100%</span></label>
         <div id="fuelBar"><div id="fuelFill"></div></div>
+        <label style="margin-top:5px">Bombs <span id="bombVal">💣💣💣💣💣</span></label>
         <div id="carName">Everyday sedan</div>
       </div>
     </div>
@@ -62,7 +64,9 @@
         <li><b>E</b> — get out of your car / get into a car nearby. Walk up to any parked car to drive it.</li>
         <li><b>Tap A</b> — flip the camera to the front of your car (tap again for chase view). Hold A or ← to steer left.</li>
         <li><b>F</b> — on foot, punch! Knocks pedestrians over and dents cars (+3% damage).</li>
-        <li><b>J</b> — on foot, pick up garbage cans, traffic cones and fire hydrants; press J again to throw them.</li>
+        <li><b>J</b> — on foot, pick up garbage cans, traffic cones, fire hydrants and beach balls; press J again to throw them. A thrown prop kills a pedestrian it hits and dents cars (+5% damage) — and bombs can completely blow up houses!</li>
+        <li><b>B</b> — drop a bomb (from a car or the airplane). You carry 5; each takes 5 seconds to reload. Get clear — if you're in or right next to the blast, YOU LOST.</li>
+        <li><b>T / ⏻ button</b> — turn your engine on/off. Engine off = no throttle, no fuel burn, no engine sound (in the airplane you'll glide down).</li>
         <li><b>G</b> — at a front door on foot, press G to open/close it and walk in. You start in the driveway of the house with the HOME sign — get out and walk straight in.</li>
         <li><b>Police</b> — hit a police car and they come after you. Outrun them (get 55m away for 6 seconds) or reset to lose them.</li>
         <li><b>💥 100% damage</b> — you get 5 seconds of fire and beeping to GET OUT (E) before the car explodes. Repair a wreck on foot by holding R.</li>
@@ -105,11 +109,11 @@
       </ul>
       <p class="nonitro">No nitro. No weapons. Just the street.</p>
       <button id="playBtn" type="button">Start driving</button>
-      <p class="version">Version <span id="version">0.15.0</span></p>
+      <p class="version">Version <span id="version">0.16.0</span></p>
     </div>
   </div>
 </div>
-<script type="module" src="game.js?v=33"></script>
+<script type="module" src="game.js?v=34"></script>
 <script>
   fetch('../VERSION?t=' + Date.now(), { cache: 'no-store' })
     .then(function (r) { return r.text(); })

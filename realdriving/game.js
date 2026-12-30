@@ -112,6 +112,14 @@ function clampToCountry(pos) {
   const half = ox ? 132 : WORLD;
   pos.x = clamp(pos.x, ox - half + 1.5, ox + half - 1.5);
   pos.z = clamp(pos.z, -half + 1.5, half - 1.5);
+  // beach gaps in the south hedge let you drive/wade out into the shallows
+  if (!ox && pos.x > -72 && pos.x < 92) pos.z = Math.min(pos.z, 215);
+  if (ox && pos.x > ox - 42 && pos.x < ox + 42) pos.z = Math.min(pos.z, 168);
+}
+function waterDepth(x, z) {
+  // how deep the water is here (0 on land, up to 2.4m out at sea)
+  if (x < 380) return z > 176 ? clamp((z - 176) / 10, 0, 1) * 2.4 : 0;
+  return z > 128 ? clamp((z - 128) / 10, 0, 1) * 2.4 : 0;
 }
 const ROAD_W = 14;
 const houseColliders = [];               // wall segments {minX,maxX,minZ,maxZ, name}
@@ -357,10 +365,12 @@ function makeHouse(x, z, faceAngle, palette) {
   const alongX = Math.abs(Math.sin(faceAngle)) > 0.5;
   const cosF = Math.cos(faceAngle), sinF = Math.sin(faceAngle);
   const toWorld = (lx, lz) => ({ x: x + lx * cosF + lz * sinF, z: z - lx * sinF + lz * cosF });
+  const lotWallCols = [], lotFurnCols = [];
   const addWallCollider = (cx, cz, sw, sd) => {
     const c = toWorld(cx, cz);
     const w2 = (alongX ? sd : sw) / 2 + 0.18, d2 = (alongX ? sw : sd) / 2 + 0.18;
-    houseColliders.push({ minX: c.x - w2, maxX: c.x + w2, minZ: c.z - d2, maxZ: c.z + d2, name: 'a house' });
+    const col = { minX: c.x - w2, maxX: c.x + w2, minZ: c.z - d2, maxZ: c.z + d2, name: 'a house' };
+    houseColliders.push(col); lotWallCols.push(col);
   };
   addWallCollider(0, -D / 2 + T / 2, W, T);
   addWallCollider(-W / 2 + T / 2, 0, T, D);
@@ -369,7 +379,8 @@ function makeHouse(x, z, faceAngle, palette) {
   addWallCollider(doorX + doorW / 2 + fRightW / 2, D / 2 - T / 2, fRightW, T);
   for (const f of furnitureLocal) {
     const c = toWorld(f.lx, f.lz);
-    circleColliders.push({ x: c.x, z: c.z, r: f.r, name: 'furniture' });
+    const fc = { x: c.x, z: c.z, r: f.r, name: 'furniture' };
+    circleColliders.push(fc); lotFurnCols.push(fc);
   }
   { const bc = toWorld(W / 2 - 1.2, D / 2 + 1.1); pickables.push({ obj: bin, x: bc.x, z: bc.z, kind: 'garbage can', landY: 0.53, vel: new THREE.Vector3(), carried: false, flying: false, col: null }); }
   const doorWorld = toWorld(doorX, D / 2 + 0.4);
@@ -378,7 +389,7 @@ function makeHouse(x, z, faceAngle, palette) {
   houseBounds.push(bounds);
 
   return {
-    x, z, faceAngle, D,
+    x, z, faceAngle, D, group: g, destroyed: false, rubble: null, wallCols: lotWallCols, furnCols: lotFurnCols,
     door: doorWorld, doorPivot, insideLight, bounds, doorManual: false, interior,
     getDoorOpen: () => doorOpenAmt,
     setDoorOpen: v => { doorOpenAmt = v; doorPivot.rotation.y = v * 1.85; },
@@ -626,7 +637,7 @@ applyWeather();
 {
   const hedgeMat = new THREE.MeshStandardMaterial({ color: 0x33491f, roughness: 1 });
   const mk = (w, d, x, z) => { const m = box(w, 2.2, d, hedgeMat, x, 1.1, z, false); scene.add(m); };
-  mk(WORLD * 2 + 8, 2, 0, -WORLD - 1); mk(WORLD * 2 + 8, 2, 0, WORLD + 1);
+  mk(WORLD * 2 + 8, 2, 0, -WORLD - 1); mk(113, 2, -126.5, WORLD + 1); mk(93, 2, 136.5, WORLD + 1); // south hedge has a beach gap (x -70..90)
   mk(2, WORLD * 2 + 8, -WORLD - 1, 0); mk(2, WORLD * 2 + 8, WORLD + 1, 0);
 }
 
@@ -765,7 +776,7 @@ function spawnCar(type, color, x, z, heading) {
   mesh.group.rotation.y = heading;
   scene.add(mesh.group);
   return {
-    ...mesh, type, heading, colorHex: color,
+    ...mesh, type, heading, colorHex: color, engineOn: true,
     vel: new THREE.Vector3(),
     damage: 0, driven: false, fuel: rand(55, 100),
     bump: new THREE.Vector3(), bumpDecay: 0,
@@ -814,7 +825,7 @@ function spawnPlane(colorHex, x, z, heading) {
   scene.add(g);
   return {
     group: g, wheels: [], spec: CAR_TYPES.plane, type: 'plane', isPlane: true,
-    heading, colorHex, paintMat: paint, prop,
+    heading, colorHex, paintMat: paint, prop, engineOn: true,
     vel: new THREE.Vector3(), damage: 0, driven: false, fuel: 100,
     bump: new THREE.Vector3(), bumpDecay: 0, policePhase: 0,
     throttle: 0, vy: 0, _flySpeed: 0, fuse: 0, exploded: false, _inCountry2: x > 380,
@@ -1017,7 +1028,7 @@ const c2Lots = [];
   }
   // perimeter hedge
   const hk = (w, d, hx, hz) => { const m = box(w, 2.2, d, M.hedge, hx, 1.1, hz, false); scene.add(m); };
-  hk(268, 2, OX, -132); hk(268, 2, OX, 132); hk(2, 268, OX - 132, 0); hk(2, 268, OX + 132, 0);
+  hk(268, 2, OX, -132); hk(94, 2, OX - 87, 132); hk(94, 2, OX + 87, 132); hk(2, 268, OX - 132, 0); hk(2, 268, OX + 132, 0); // south beach gap
   // airport of country 2: runway along X at z=0
   const runway2 = new THREE.Mesh(new THREE.PlaneGeometry(120, 16), M.asphalt);
   runway2.rotation.x = -Math.PI / 2; runway2.position.set(OX + 150, 0.045, 0); runway2.receiveShadow = true; scene.add(runway2);
@@ -1276,6 +1287,36 @@ let beachFoam = null;
   lg.add(box(3.8, 0.7, 3.8, lgRed, 0, 7.8, 0));
   lg.add(box(2.6, 1.2, 0.1, windowMat, 0, 6.6, 1.65, false));
   lg.position.set(84, 0, 172); scene.add(lg);
+  // shallow water you can drive/wade into (cars and planes sink here)
+  const shallowMat = new THREE.MeshStandardMaterial({ color: 0x3a86c8, transparent: true, opacity: 0.5, roughness: 0.15, metalness: 0.1 });
+  const shallow1 = new THREE.Mesh(new THREE.PlaneGeometry(380, 75), shallowMat);
+  shallow1.rotation.x = -Math.PI / 2; shallow1.position.set(5, 0.02, 212); scene.add(shallow1);
+  const shallow2 = new THREE.Mesh(new THREE.PlaneGeometry(260, 55), shallowMat);
+  shallow2.rotation.x = -Math.PI / 2; shallow2.position.set(COUNTRY2_OX, 0.02, 152); scene.add(shallow2);
+  // beach chairs + sandcastles near the waterline
+  const chairMat = new THREE.MeshStandardMaterial({ color: 0xe8e2d2, roughness: 0.9 });
+  for (const [chx, chz] of [[-30, 172], [-24, 174], [70, 173], [76, 171], [120, 172]]) {
+    const ch = new THREE.Group();
+    const seat = box(0.9, 0.08, 1.5, chairMat, 0, 0.45, 0); seat.rotation.x = 0.5; ch.add(seat);
+    const backr = box(0.9, 1.1, 0.08, chairMat, 0, 0.85, -0.55); backr.rotation.x = -0.5; ch.add(backr);
+    ch.add(box(0.08, 0.5, 0.08, M.darkMetal, -0.4, 0.25, 0.5, false));
+    ch.add(box(0.08, 0.5, 0.08, M.darkMetal, 0.4, 0.25, 0.5, false));
+    ch.position.set(chx, 0, chz); ch.rotation.y = rand(-0.4, 0.4) + Math.PI; scene.add(ch);
+  }
+  const castleMat = new THREE.MeshStandardMaterial({ map: dirtTex, color: 0xd8bc88, roughness: 1 });
+  for (const [scx, scz] of [[-52, 179], [95, 180], [140, 177]]) {
+    const cg = new THREE.Group();
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.25, 0.9, 9), castleMat);
+    base.position.y = 0.45; base.castShadow = true; cg.add(base);
+    for (const [tx, tz] of [[-0.6, -0.6], [0.6, -0.6], [-0.6, 0.6], [0.6, 0.6]]) {
+      const tur = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.36, 1.3, 8), castleMat);
+      tur.position.set(tx, 0.95, tz); tur.castShadow = true; cg.add(tur);
+      const troof = new THREE.Mesh(new THREE.ConeGeometry(0.42, 0.5, 8), lgRed);
+      troof.position.set(tx, 1.85, tz); cg.add(troof);
+    }
+    cg.position.set(scx, 0, scz); scene.add(cg);
+    circleColliders.push({ x: scx, z: scz, r: 1.1, name: 'a sandcastle' });
+  }
   // far backdrop peaks (beyond the hedge, for depth in the fog)
   const farMat = new THREE.MeshStandardMaterial({ color: 0x7d8aa0, roughness: 1 });
   for (let x = -200; x <= 200; x += rand(34, 48)) {
@@ -1454,6 +1495,8 @@ let nearCar = null;
 let punchT = 0;
 let carriedPickable = null, nearPickable = null;
 let gameOverTimer = 0, gameOverReason = '';
+let bombStock = 5; // you carry 5 bombs; each one takes 5 seconds to reload
+const bombs = [], scorches = [];
 let nearDoor = null;
 let insideHouse = null;
 let camFrontYaw = 0;
@@ -1487,6 +1530,7 @@ function collideHouses(pos, vel, radius, samplePoints) {
   // samplePoints: [{dx,dz}] in car space (or single point for a person)
   let hitNormal = null, hitName = '';
   for (const h of houseColliders) {
+    if (h.disabled) continue; // blown-up houses have no walls left
     for (const sp of samplePoints) {
       const wx = pos.x + sp.dx, wz = pos.z + sp.dz;
       if (wx > h.minX - radius * 0.4 && wx < h.maxX + radius * 0.4 && wz > h.minZ - radius * 0.4 && wz < h.maxZ + radius * 0.4) {
@@ -1528,12 +1572,12 @@ function updateDriving(dt) {
   const latSpeed = car.vel.dot(right);
 
   const gasRaw = keys['KeyW'] || keys['ArrowUp'];
-  const gas = gasRaw && (car.fuel ?? 100) > 0; // empty tank = no throttle
+  const gas = gasRaw && (car.fuel ?? 100) > 0 && car.engineOn !== false && waterDepth(car.group.position.x, car.group.position.z) < 1.4; // empty tank, engine off, or drowned engine = no throttle
   const brakeKey = keys['KeyS'] || keys['ArrowDown'];
   const handbrake = keys['Space'];
   const steerIn = (keys['KeyA'] || keys['ArrowLeft'] ? 1 : 0) - (keys['KeyD'] || keys['ArrowRight'] ? 1 : 0);
   // fuel burns while driving (faster the harder you push it)
-  car.fuel = clamp((car.fuel ?? 100) - dt * (0.3 + Math.abs(fwdSpeed) * 0.035 + (gasRaw ? 0.35 : 0)), 0, 100);
+  car.fuel = clamp((car.fuel ?? 100) - dt * (car.engineOn === false ? 0 : (0.3 + Math.abs(fwdSpeed) * 0.035 + (gasRaw ? 0.35 : 0))), 0, 100);
   if (car.fuel <= 20 && !car._lowWarned) { car._lowWarned = true; showMsg('⛽ Low fuel! Find a gas station!', 2200); }
   if (car.fuel > 30) car._lowWarned = false;
   if (car.fuel <= 0 && !car._fuelOutMsg) { car._fuelOutMsg = true; showMsg('⛽ Out of fuel! Coast to a stop — walk to a gas station... or reset (↺ gives you emergency fuel)', 3200); }
@@ -1573,6 +1617,12 @@ function updateDriving(dt) {
   // integrate
   car.group.position.addScaledVector(car.vel, dt);
   clampToCountry(car.group.position);
+  // sink into water when you drive into the sea (and drag through it)
+  {
+    const wdNow = waterDepth(car.group.position.x, car.group.position.z);
+    car.group.position.y = -wdNow * 0.75;
+    if (wdNow > 0.05) car.vel.multiplyScalar(Math.max(0, 1 - 1.8 * dt));
+  }
 
   // wheels
   wheelSpin += fwdSpeed * dt / 0.34;
@@ -1660,7 +1710,8 @@ function updateDriving(dt) {
   if (offroad && speedAbs > 4) shake = Math.max(shake, 0.12);
 
   // engine audio
-  if (engineOsc && !muted) {
+  if (engineOsc && car.engineOn === false) engineGain.gain.value = 0;
+  else if (engineOsc && !muted) {
     const rpm = 50 + Math.abs(fwdSpeed) * 7 + (gas ? 25 : 0);
     engineOsc.frequency.value = rpm;
     engineOsc._sub.frequency.value = rpm / 2;
@@ -1703,7 +1754,7 @@ function updateFoot(dt) {
   let mz = rightZ * moveX + fwdZ * (-moveZ);
   const len = Math.hypot(mx, mz);
   const running = keys['ShiftLeft'] || keys['ShiftRight'];
-  const speed = running ? 8.2 : 4.3;
+  const speed = (running ? 8.2 : 4.3) * (1 - Math.min(waterDepth(gp.x, gp.z) * 0.16, 0.55)); // wading is slow
   if (len > 0.01) {
     mx /= len; mz /= len;
     gp.x += mx * speed * dt; gp.z += mz * speed * dt;
@@ -1717,6 +1768,7 @@ function updateFoot(dt) {
   personVelY -= 13 * dt;
   gp.y += personVelY * dt;
   if (gp.y <= 0) { gp.y = 0; personVelY = 0; grounded = true; }
+  { const wdF = waterDepth(gp.x, gp.z); if (wdF > 0.05 && grounded) gp.y = -wdF * 0.62; } // wade/sink in the sea
 
   clampToCountry(gp);
   const hit = collideHouses(gp, { x: 0, z: 0 }, 0.35, [{ dx: 0, dz: 0 }]);
@@ -1845,13 +1897,14 @@ function updateFlight(dt) {
   const car = currentCar;
   if (car.exploded) return 0; // a wrecked airplane can't fly (it falls in updateExplosions)
   const pos = car.group.position;
-  const gas = (keys['KeyW'] || keys['ArrowUp']) && (car.fuel ?? 100) > 0;
+  const gas = (keys['KeyW'] || keys['ArrowUp']) && (car.fuel ?? 100) > 0 && car.engineOn !== false;
   const brakeKey = keys['KeyS'] || keys['ArrowDown'];
   const steerIn = (keys['KeyA'] || keys['ArrowLeft'] ? 1 : 0) - (keys['KeyD'] || keys['ArrowRight'] ? 1 : 0);
   if (gas) car.throttle = clamp(car.throttle + dt * 0.55, 0, 1);
   if (brakeKey) car.throttle = clamp(car.throttle - dt * 0.8, 0, 1);
   if (!gas && !brakeKey) car.throttle *= Math.exp(-0.1 * dt);
-  const onGround = pos.y <= 0.05;
+  const groundYat = -waterDepth(pos.x, pos.z) * 0.75;
+  const onGround = pos.y <= groundYat + 0.05;
   // SPACE toggles take-off (on the ground) and landing (in the air)
   const spaceDown = !!keys['Space'];
   if (spaceDown && !car._spacePrev) {
@@ -1861,11 +1914,12 @@ function updateFlight(dt) {
   }
   car._spacePrev = spaceDown;
   if (gas && car._landing) car._landing = false; // throttling up cancels the landing
-  if (car._takeoff) { car.throttle = Math.max(car.throttle, 0.85); if (pos.y > 25) car._takeoff = false; }
+  if (car._takeoff && car.engineOn !== false) { car.throttle = Math.max(car.throttle, 0.85); if (pos.y > 25) car._takeoff = false; }
   if (car._landing && !onGround) car.throttle = Math.max(0, car.throttle - dt * 0.6);
   if (onGround) car._landing = false;
   car.fuel = clamp((car.fuel ?? 100) - dt * (0.25 + car.throttle * 1.15), 0, 100);
   if ((car.fuel || 0) <= 0) car.throttle = 0;
+  if (car.engineOn === false) car.throttle = 0; // engine off = glide down
   const targetSpeed = car.throttle * 62;
   car._flySpeed = lerp(car._flySpeed || 0, targetSpeed, 1 - Math.exp(-(onGround ? 0.8 : 1.4) * dt));
   const speed = car._flySpeed;
@@ -1881,16 +1935,16 @@ function updateFlight(dt) {
   const fwd = new THREE.Vector3(Math.sin(car.heading), 0, Math.cos(car.heading));
   pos.addScaledVector(fwd, speed * dt);
   pos.y += car.vy * dt;
-  if (pos.y < 0) {
+  if (pos.y < groundYat) {
     if (car.vy < -9 && !car._bounceCd) {
       car._bounceCd = 2;
       car.damage = clamp(car.damage + 18, 0, 100);
       const lp = pos.clone(); lp.y = 1;
       sparks(lp, 24); crashSound(0.6); shake = Math.max(shake, 0.7);
       showMsg('💥 Hard landing!', 1800);
-      car.vy = 3.5; pos.y = 0.1;
+      car.vy = 3.5; pos.y = groundYat + 0.1;
     } else {
-      pos.y = 0; car.vy = 0;
+      pos.y = groundYat; car.vy = 0; // settles into the water if it lands in the sea
     }
   }
   if (car._bounceCd > 0) car._bounceCd -= dt;
@@ -2024,6 +2078,10 @@ function updateTraffic(dt, t) {
 function updatePedestrians(dt) {
   for (const ped of pedestrians) {
     const gp = ped.group.position;
+    if (ped.dead) { // killed by a thrown garbage can / cone / beach ball — they stay down
+      ped.group.rotation.x = lerp(ped.group.rotation.x, Math.PI / 2, 1 - Math.exp(-8 * dt));
+      continue;
+    }
     if (ped.knocked > 0) {
       ped.knocked -= dt;
       ped.group.rotation.x = lerp(ped.group.rotation.x, Math.PI / 2, 1 - Math.exp(-8 * dt));
@@ -2050,6 +2108,144 @@ function updatePedestrians(dt) {
 }
 
 /* ---------- 100% damage: 5 seconds to get out, then BOOM ---------- */
+/* ---------- B: bombs (5 carried, each reloads in 5 seconds) ---------- */
+function dropBomb() {
+  if (bombStock < 1) {
+    const waitS = Math.max(1, Math.ceil((1 - bombStock) * 5));
+    showMsg(`⏳ Bomb reloading… next one in ${waitS}s`, 1400);
+    return;
+  }
+  bombStock -= 1;
+  const car = currentCar;
+  const isP = !!car.isPlane;
+  const fwd = new THREE.Vector3(Math.sin(car.heading), 0, Math.cos(car.heading));
+  const start = car.group.position.clone().addScaledVector(fwd, isP ? 0 : -car.spec.len * 0.45);
+  start.y = car.group.position.y + (isP ? 1.0 : 0.6);
+  const vel = isP
+    ? fwd.clone().multiplyScalar(car._flySpeed || 0).setY(car.vy || 0)
+    : car.vel.clone().multiplyScalar(0.3); // car bombs drag behind so you can drive clear
+  const grp = new THREE.Group();
+  const bodyM = new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 10),
+    new THREE.MeshStandardMaterial({ color: 0x2e2e33, roughness: 0.5, metalness: 0.4 }));
+  bodyM.castShadow = true; grp.add(bodyM);
+  const topMat = new THREE.MeshStandardMaterial({ color: 0xb03a2e, emissive: 0xff3020, emissiveIntensity: 0.15, roughness: 0.5 });
+  const fuseTop = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.15, 0.35, 8), topMat);
+  fuseTop.position.y = 0.5; grp.add(fuseTop);
+  grp.position.copy(start);
+  scene.add(grp);
+  bombs.push({ obj: grp, vel, spin: rand(4, 9), landed: false, fuseDelay: isP ? 0 : 2.0, topMat });
+  noiseBurst(0.1, 0.15, 1200);
+  showMsg('💣 Bomb away!', 900);
+}
+/* ---------- houses can be completely blown up ---------- */
+function makeRubble(x, z, ry) {
+  const g = new THREE.Group();
+  const rubbleMat = new THREE.MeshStandardMaterial({ map: dirtTex, color: 0x8a7a66, roughness: 1 });
+  const darkMat = new THREE.MeshStandardMaterial({ color: 0x3a352f, roughness: 1 });
+  const ash = new THREE.Mesh(new THREE.SphereGeometry(4.2, 10, 7), darkMat);
+  ash.scale.set(1.3, 0.32, 1); ash.position.y = 0.4; ash.castShadow = true; g.add(ash);
+  for (let i = 0; i < 5; i++) {
+    const w = box(rand(2, 4.5), rand(1, 2.4), 0.35, i % 2 ? rubbleMat : darkMat, rand(-4, 4), rand(0.6, 1.4), rand(-3, 3));
+    w.rotation.set(rand(-0.4, 0.4), rand(0, 3), rand(-0.5, 0.5)); g.add(w);
+  }
+  for (let i = 0; i < 10; i++) {
+    const s = new THREE.Mesh(new THREE.SphereGeometry(rand(0.3, 0.9), 7, 6), i % 2 ? rubbleMat : darkMat);
+    s.position.set(rand(-5, 5), 0.3, rand(-4, 4)); s.castShadow = true; g.add(s);
+  }
+  const doorSlab = box(1.3, 0.08, 2.3, new THREE.MeshStandardMaterial({ color: 0x6b3a2a, roughness: 0.9 }), rand(-3, 3), 0.15, rand(-2, 2), false);
+  doorSlab.rotation.y = rand(0, 3); g.add(doorSlab);
+  g.position.set(x, 0, z); g.rotation.y = ry; scene.add(g);
+  return g;
+}
+function destroyHouse(lot) {
+  if (!lot || lot.destroyed) return;
+  lot.destroyed = true; lot.bounds.destroyed = true;
+  lot.group.visible = false;
+  lot.wallCols.forEach(c => c.disabled = true);
+  lot.furnCols.forEach(c => c.disabled = true);
+  lot.rubble = makeRubble(lot.x, lot.z, lot.faceAngle);
+  const p = new THREE.Vector3(lot.x, 2, lot.z);
+  for (let i = 0; i < 10; i++) {
+    puff(p.clone().add(new THREE.Vector3(rand(-3, 3), rand(0, 2), rand(-3, 3))),
+      i % 3 ? 0x333333 : 0xe0671e, rand(1.4, 2.6), rand(1, 2),
+      new THREE.Vector3(rand(-2, 2), rand(2, 4), rand(-2, 2)));
+  }
+  sparks(p, 40);
+  showMsg('💥 House destroyed!', 1800);
+}
+function blastHousesAt(p, reach) {
+  for (const lot of houseLots) {
+    if (lot.destroyed) continue;
+    const b = lot.bounds;
+    const cx = clamp(p.x, b.minX, b.maxX), cz = clamp(p.z, b.minZ, b.maxZ);
+    if (Math.hypot(p.x - cx, p.z - cz) < reach) destroyHouse(lot);
+  }
+}
+
+function explodeBombAt(p) {
+  const fp = p.clone(); fp.y = 1;
+  for (let i = 0; i < 14; i++) {
+    puff(fp.clone().add(new THREE.Vector3(rand(-1.5, 1.5), rand(0, 1.2), rand(-1.5, 1.5))),
+      i % 3 ? 0x333333 : 0xe0671e, rand(1.4, 2.8), rand(1, 2),
+      new THREE.Vector3(rand(-2, 2), rand(1.5, 4), rand(-2, 2)));
+  }
+  sparks(fp, 70);
+  noiseBurst(0.8, 0.85, 600); thump(1);
+  // scorch mark that fades away
+  const scorch = new THREE.Mesh(new THREE.CircleGeometry(rand(2.2, 3.2), 18),
+    new THREE.MeshStandardMaterial({ color: 0x1c1c1c, transparent: true, opacity: 0.75, roughness: 1 }));
+  scorch.rotation.x = -Math.PI / 2; scorch.position.set(p.x, 0.055, p.z); scorch.receiveShadow = true;
+  scene.add(scorch); scorches.push({ mesh: scorch, age: 0 });
+  blastHousesAt(p, 6); // houses within the blast are completely blown up
+  // blast damage to vehicles (may set off their 5-second fuses — chain reactions!)
+  for (const v of allVehicles) {
+    if (v.exploded) continue;
+    const d = Math.hypot(v.group.position.x - p.x, v.group.position.z - p.z);
+    if (d < 10) {
+      v.damage = clamp(v.damage + 15 + 55 * (1 - d / 10), 0, 100);
+      if (v === currentCar && driving) { v.vel.multiplyScalar(0.4); }
+    }
+  }
+  for (const ped of pedestrians) {
+    if (ped.knocked <= 0 && Math.hypot(ped.group.position.x - p.x, ped.group.position.z - p.z) < 6) ped.knocked = 2.5;
+  }
+  // caught in your own blast (or standing next to someone else's) = YOU LOST
+  const pp = driving ? currentCar.group.position : playerPerson.group.position;
+  const pd = Math.hypot(pp.x - p.x, pp.z - p.z);
+  if (pd < 7 && gameOverTimer <= 0 && $('gameover').classList.contains('hidden')) {
+    gameOverTimer = 0.7;
+    gameOverReason = '💥 You were caught in the explosion!';
+  }
+  if (pd < 18) shake = Math.max(shake, 0.8);
+  showMsg('💥 BOOM!', 1600);
+}
+function updateBombs(dt) {
+  if (bombStock < 5) bombStock = Math.min(5, bombStock + dt / 5); // one bomb back every 5 seconds
+  for (let i = bombs.length - 1; i >= 0; i--) {
+    const b = bombs[i];
+    if (!b.landed) {
+      b.vel.y -= 16 * dt;
+      b.obj.position.addScaledVector(b.vel, dt);
+      b.obj.rotation.x += b.spin * dt; b.obj.rotation.z += b.spin * 0.6 * dt;
+      if (b.obj.position.y <= 0.42) {
+        b.obj.position.y = 0.42;
+        if (b.fuseDelay > 0) { b.landed = true; b.vel.set(0, 0, 0); b.obj.rotation.set(0, b.obj.rotation.y, 0.5); }
+        else { explodeBombAt(b.obj.position.clone()); scene.remove(b.obj); bombs.splice(i, 1); continue; }
+      }
+    } else {
+      b.fuseDelay -= dt;
+      b.obj.position.y = 0.42;
+      if (b.topMat) b.topMat.emissiveIntensity = Math.sin(elapsed * 18) > 0 ? 2.2 : 0.15; // blinking fuse
+      if (b.fuseDelay <= 0) { explodeBombAt(b.obj.position.clone()); scene.remove(b.obj); bombs.splice(i, 1); }
+    }
+  }
+  for (let i = scorches.length - 1; i >= 0; i--) {
+    const s = scorches[i]; s.age += dt;
+    if (s.age > 25) s.mesh.material.opacity = 0.75 * clamp(1 - (s.age - 25) / 10, 0, 1);
+    if (s.age > 35) { scene.remove(s.mesh); scorches.splice(i, 1); }
+  }
+}
+
 function explodeCar(car) {
   car.exploded = true; car.fuse = 0; car.damage = 100; car.chasing = false; // a wreck never moves again (until repaired)
   if (car.paintMat) car.paintMat.color.set(0x161616); // burnt black
@@ -2061,6 +2257,7 @@ function explodeCar(car) {
       new THREE.Vector3(rand(-1, 1), rand(1.5, 3.2), rand(-1, 1)));
   }
   sparks(p, 60);
+  blastHousesAt(p, 4); // a vehicle explosion can take a house with it
   noiseBurst(0.7, 0.8, 650); thump(0.9); // big bang
   // chain damage to nearby vehicles
   for (const other of allVehicles) {
@@ -2088,6 +2285,7 @@ function explodeCar(car) {
     playerPerson.group.position.copy(exitPos);
     playerPerson.group.rotation.y = car.heading;
     playerPerson.group.visible = true;
+    car.engineOn = false; // key out, engine off
     car.vel.set(0, 0, 0);
     driving = false;
     camYaw = car.heading; camYawOff = 0;
@@ -2150,7 +2348,7 @@ function togglePickupThrow() {
     showMsg(`🎯 You threw the ${pk.kind}!`, 1200);
   } else if (nearPickable) {
     const pk = nearPickable;
-    carriedPickable = pk; pk.carried = true;
+    carriedPickable = pk; pk.carried = true; pk.hitDone = false;
     scene.attach(pk.obj); // bins live inside house groups — bring this one into the world
     if (pk.col) pk.col.disabled = true;
     thump(0.15);
@@ -2169,6 +2367,33 @@ function updatePickables(dt) {
       pk.vel.y -= 14 * dt;
       pk.obj.position.addScaledVector(pk.vel, dt);
       pk.obj.rotation.x += 8 * dt; pk.obj.rotation.z += 3 * dt;
+      // a thrown can/cone/ball that hits someone is lethal; hitting a car dents it (+5%)
+      if (!pk.hitDone) {
+        for (const ped of pedestrians) {
+          if (ped.dead) continue;
+          if (Math.hypot(ped.group.position.x - pk.obj.position.x, ped.group.position.z - pk.obj.position.z) < 1.0 && pk.obj.position.y < 2.2) {
+            ped.dead = true; ped.knocked = 999;
+            pk.hitDone = true; pk.vel.multiplyScalar(0.3);
+            thump(0.4); noiseBurst(0.15, 0.3, 800);
+            showMsg(`💀 You killed a pedestrian with a ${pk.kind}!`, 2200);
+            break;
+          }
+        }
+      }
+      if (!pk.hitDone) {
+        for (const v of allVehicles) {
+          if (v.exploded) continue;
+          const rr = v.isPlane ? 5 : 2.6;
+          if (Math.hypot(v.group.position.x - pk.obj.position.x, v.group.position.z - pk.obj.position.z) < rr && pk.obj.position.y < 2.4) {
+            v.damage = clamp(v.damage + 5, 0, 100);
+            pk.hitDone = true; pk.vel.multiplyScalar(0.25); pk.vel.y = Math.min(pk.vel.y, 1);
+            const sp2 = v.group.position.clone(); sp2.y = 1.1; sparks(sp2, 8);
+            noiseBurst(0.15, 0.3, 1800); thump(0.25);
+            showMsg(`👊 Hit the ${carLabel(v)}! +5% damage`, 1400);
+            break;
+          }
+        }
+      }
       if (pk.obj.position.y <= pk.landY) {
         pk.obj.position.y = pk.landY;
         pk.flying = false; pk.vel.set(0, 0, 0);
@@ -2233,7 +2458,16 @@ function showGameOver() {
   $('againBtn').focus();
 }
 function respawnAtHome() {
-  playerCar.damage = 0; playerCar.exploded = false; playerCar.fuse = 0; playerCar.fuel = 100;
+  playerCar.damage = 0; playerCar.exploded = false; playerCar.fuse = 0; playerCar.fuel = 100; playerCar.engineOn = true;
+  bombStock = 5;
+  for (const lot of houseLots) {
+    if (!lot.destroyed) continue;
+    lot.destroyed = false; lot.bounds.destroyed = false;
+    lot.group.visible = true;
+    if (lot.rubble) { scene.remove(lot.rubble); lot.rubble = null; }
+    lot.wallCols.forEach(c => c.disabled = false);
+    lot.furnCols.forEach(c => c.disabled = false);
+  }
   if (playerCar.paintMat) playerCar.paintMat.color.set(0x9e2b25);
   playerCar.group.scale.set(1, 1, 1);
   playerCar.group.position.set(HOME_SPAWN.x, 0, HOME_SPAWN.z);
@@ -2247,6 +2481,7 @@ function respawnAtHome() {
   playerPerson.group.position.set(homeLot.door.x, 0, homeLot.door.z + 1.5);
   camMode = 0; camYaw = HOME_SPAWN.heading; camYawOff = 0; camFrontYaw = HOME_SPAWN.heading;
   clearPoliceChase(false);
+  for (const ped of pedestrians) { ped.dead = false; ped.knocked = 0; ped.group.rotation.x = 0; }
   $('gameover').classList.add('hidden');
   showMsg('🏠 Back home in your driveway — fresh start!', 2400);
   canvas.focus();
@@ -2286,11 +2521,25 @@ function separateVehicles() {
   }
 }
 
+/* ---------- engine on/off (button or T) ---------- */
+function toggleEngine() {
+  if (!driving) { showMsg('⏻ Get in a vehicle first (E), then toggle the engine'); return; }
+  currentCar.engineOn = !currentCar.engineOn;
+  if (currentCar.engineOn) {
+    doorSound(); initAudio();
+    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+    showMsg('⏻ Engine ON', 1200);
+  } else {
+    if (engineGain) engineGain.gain.value = 0;
+    showMsg('⏻ Engine OFF — you\'ll coast to a stop', 1400);
+  }
+}
+
 /* ---------- enter / exit ---------- */
 function toggleCar() {
   if (driving) {
     const car = currentCar;
-    if (car.isPlane && (car.group.position.y > 0.15 || (car._flySpeed || 0) > 2)) {
+    if (car.isPlane && (car.group.position.y > 0.4 || (car._flySpeed || 0) > 2)) {
       showMsg('✈️ Land the airplane first, then get out!'); return;
     }
     if (car.vel.length() > 1.2) { showMsg('Slow down to get out!'); return; }
@@ -2302,6 +2551,7 @@ function toggleCar() {
     playerPerson.group.position.copy(exitPos);
     playerPerson.group.rotation.y = car.heading;
     playerPerson.group.visible = true;
+    car.engineOn = false; // key out, engine off
     car.vel.set(0, 0, 0);
     driving = false;
     camYaw = car.heading;
@@ -2313,6 +2563,7 @@ function toggleCar() {
     if (nearCar.exploded) { showMsg('💥 That car is wrecked — hold R next to it to repair it'); return; }
     currentCar = nearCar;
     currentCar.heading = currentCar.group.rotation.y;
+    currentCar.engineOn = true; // key turns, engine starts
     if (currentCar.isPlane) {
       currentCar.throttle = 0; currentCar.vy = 0; currentCar._flySpeed = 0;
       currentCar._inCountry2 = currentCar.group.position.x > 380;
@@ -2336,7 +2587,7 @@ function updatePrompt() {
   let text = '';
   if (driving) {
     text = currentCar.isPlane
-      ? (currentCar.group.position.y < 0.15
+      ? (currentCar.group.position.y < 0.4
           ? '✈️ Press SPACE to take off · E to get out'
           : (currentCar._landing ? '✈️ Landing… press SPACE to go around' : '✈️ Flying — press SPACE to land'))
       : (currentCar.vel.length() < 1.2 ? 'Press E to get out and walk' : '');
@@ -2495,7 +2746,7 @@ function drawMinimap() {
   mm.fillStyle = '#55585c';
   for (const r of roadSet) { mm.fillRect(pxX(r + ox) - 3, 0, 6, S); mm.fillRect(0, pxZ(r) - 3, S, 6); }
   mm.fillStyle = '#8a7a63';
-  for (const h of houseBounds) mm.fillRect(pxX(h.minX), pxZ(h.minZ), Math.max(2, (h.maxX - h.minX) * scale), Math.max(2, (h.maxZ - h.minZ) * scale));
+  for (const h of houseBounds) { if (h.destroyed) continue; mm.fillRect(pxX(h.minX), pxZ(h.minZ), Math.max(2, (h.maxX - h.minX) * scale), Math.max(2, (h.maxZ - h.minZ) * scale)); }
   mm.fillStyle = '#d8d8d8';
   for (const c of parkedCars) { mm.beginPath(); mm.arc(pxX(c.group.position.x), pxZ(c.group.position.z), 1.6, 0, 7); mm.fill(); }
   mm.fillStyle = '#ffb340';
@@ -2532,6 +2783,9 @@ function updateHUD(fwdSpeed) {
   $('fuelFill').style.width = fv + '%';
   $('fuelFill').style.background = fv <= 20 ? '#e5484d' : '#e8a33a';
   $('fuelPct').textContent = Math.round(fv) + '%';
+  $('bombVal').textContent = '💣'.repeat(Math.floor(bombStock + 1e-6)) + (bombStock < 5 ? ' ⏳' : '');
+  $('engineBtn').textContent = currentCar.engineOn ? '⏻ Engine: ON' : '⏻ Engine: OFF';
+  $('engineBtn').style.opacity = driving ? '1' : '0.55';
   updatePrompt();
 }
 
@@ -2544,6 +2798,10 @@ window.addEventListener('keydown', e => {
   if (e.code === 'KeyE') toggleCar();
   if (e.code === 'KeyF') { if (driving) toggleCar(); else doPunch(); }
   if (e.code === 'KeyJ' && !driving) togglePickupThrow();
+  if (e.code === 'KeyB') {
+    if (driving) dropBomb();
+    else showMsg('💣 Bombs work from a vehicle — get in a car or the airplane, then press B', 1800);
+  }
   if (e.code === 'KeyC') { camMode = (camMode + 1) % 4; if (camMode === 3) camFrontYaw = currentCar.heading; showMsg(['📷 Chase camera', '📷 Far camera', '📷 Hood camera', '📷 Front camera'][camMode], 1000); }
   if (e.code === 'KeyA' && driving) aDownAt = performance.now();
   if (e.code === 'KeyG' && !driving && nearDoor) {
@@ -2553,6 +2811,7 @@ window.addEventListener('keydown', e => {
   }
   if (e.code === 'KeyH' && driving) hornSound();
   if (e.code === 'KeyM') toggleMute();
+  if (e.code === 'KeyT') toggleEngine();
   if (e.code === 'KeyV') {
     weatherIdx = (weatherIdx + 1) % WEATHERS.length;
     applyWeather();
@@ -2606,6 +2865,7 @@ $('soundBtn').addEventListener('click', () => { toggleMute(); canvas.focus(); })
 $('helpBtn').addEventListener('click', () => $('help').classList.remove('hidden'));
 $('helpClose').addEventListener('click', () => { $('help').classList.add('hidden'); canvas.focus(); });
 $('againBtn').addEventListener('click', respawnAtHome);
+$('engineBtn').addEventListener('click', () => { toggleEngine(); canvas.focus(); });
 $('resetBtn').addEventListener('click', () => {
   const car = driving ? currentCar : (nearCar || currentCar);
   car.vel.set(0, 0, 0);
@@ -2662,6 +2922,7 @@ function loop(now) {
     updatePedestrians(dt);
     try { updateHouseDoors(dt); } catch (e) { if (!window.__houseErr) { window.__houseErr = 1; console.error('house update failed', e); } }
     try { updateExplosions(dt); } catch (e) { if (!window.__boomErr) { window.__boomErr = 1; console.error('explosion update failed', e); } }
+    try { updateBombs(dt); } catch (e) { if (!window.__bombErr) { window.__bombErr = 1; console.error('bomb update failed', e); } }
     try { updatePickables(dt); } catch (e) { if (!window.__pickErr) { window.__pickErr = 1; console.error('pickable update failed', e); } }
     // refuel while stopped at a gas station (driving it, or parked at the pumps on foot)
     try {
