@@ -785,7 +785,7 @@ let wanted = 0, escapeT = 0;
 function triggerPoliceChase() {
   if (wanted > 0) return;
   wanted = 1; escapeT = 0;
-  for (const c of policeCars) if (!(driving && c === currentCar)) c.chasing = true;
+  for (const c of policeCars) if (!(driving && c === currentCar) && !c.exploded) c.chasing = true; // wrecks stay put
   showMsg('🚓 You hit a police car — they\'re coming after you! Outrun them!', 3000);
   noiseBurst(0.4, 0.2, 1600); // siren-ish chirp
 }
@@ -1175,6 +1175,7 @@ function carSamplePoints(car) {
 /* ---------- driving ---------- */
 function updateDriving(dt) {
   const car = currentCar;
+  if (car.exploded) { car.vel.set(0, 0, 0); return 0; } // a wreck can't move
   const spec = car.spec;
   const fwd = _v1.set(Math.sin(car.heading), 0, Math.cos(car.heading));
   const right = _v2.set(Math.cos(car.heading), 0, -Math.sin(car.heading));
@@ -1416,7 +1417,7 @@ function updateFoot(dt) {
       s.z = Math.min(1, s.z + dt * 0.05); s.x = Math.max(1, s.x - dt * 0.02);
     }
     if (nearCar.exploded && nearCar.damage < 85) {
-      nearCar.exploded = false; nearCar.fuse = 0;
+      nearCar.exploded = false; nearCar.fuse = 0; nearCar._landedSmoke = false;
       if (nearCar.paintMat && nearCar.colorHex !== undefined) nearCar.paintMat.color.set(nearCar.colorHex);
       nearCar.group.scale.set(1, 1, 1);
       showMsg('🔧 Repaired! Good as new... mostly.', 1800);
@@ -1479,6 +1480,7 @@ function updatePoliceChase(car, dt, t) {
 /* ---------- flying the airplane ---------- */
 function updateFlight(dt) {
   const car = currentCar;
+  if (car.exploded) return 0; // a wrecked airplane can't fly (it falls in updateExplosions)
   const pos = car.group.position;
   const gas = keys['KeyW'] || keys['ArrowUp'];
   const brakeKey = keys['KeyS'] || keys['ArrowDown'];
@@ -1663,7 +1665,7 @@ function updatePedestrians(dt) {
 
 /* ---------- 100% damage: 5 seconds to get out, then BOOM ---------- */
 function explodeCar(car) {
-  car.exploded = true; car.fuse = 0; car.damage = 100;
+  car.exploded = true; car.fuse = 0; car.damage = 100; car.chasing = false; // a wreck never moves again (until repaired)
   if (car.paintMat) car.paintMat.color.set(0x161616); // burnt black
   car.group.scale.set(1, 1, 1);
   const p = car.group.position.clone(); p.y = 1.2;
@@ -1687,7 +1689,7 @@ function explodeCar(car) {
   if (playerDist < 7 && gameOverTimer <= 0 && $('gameover').classList.contains('hidden')) {
     gameOverTimer = 0.9;
     gameOverReason = car.isPlane
-      ? '✈️ Your airplane exploded with you in it!'
+      ? (driving && car === currentCar ? '✈️ Your airplane exploded with you in it!' : '💥 You were right next to the airplane explosion!')
       : (driving && car === currentCar ? '🚗 Your car exploded with you in it!' : '💥 You were right next to the explosion!');
   }
   if (driving && car === currentCar) {
@@ -1695,6 +1697,7 @@ function explodeCar(car) {
     const fwd = new THREE.Vector3(Math.sin(car.heading), 0, Math.cos(car.heading));
     const right = new THREE.Vector3(Math.cos(car.heading), 0, -Math.sin(car.heading));
     const exitPos = car.group.position.clone().addScaledVector(right, -2.6).addScaledVector(fwd, 0.5);
+    exitPos.y = 0;
     clampToCountry(exitPos);
     playerPerson.group.position.copy(exitPos);
     playerPerson.group.rotation.y = car.heading;
@@ -1712,7 +1715,19 @@ function explodeCar(car) {
 }
 function updateExplosions(dt) {
   for (const car of allVehicles) {
-    if (car.exploded) continue;
+    if (car.exploded) {
+      // a wrecked airplane falls out of the sky and stays put
+      if (car.isPlane && car.group.position.y > 0) {
+        car.group.position.y = Math.max(0, car.group.position.y - 14 * dt);
+        if (car.group.position.y === 0 && !car._landedSmoke) {
+          car._landedSmoke = true;
+          const lp = car.group.position.clone(); lp.y = 1.2;
+          for (let i = 0; i < 6; i++) puff(lp, 0x333333, rand(1.2, 2), rand(0.8, 1.4), new THREE.Vector3(rand(-0.8, 0.8), rand(0.8, 1.6), rand(-0.8, 0.8)));
+          sparks(lp, 30);
+        }
+      }
+      continue;
+    }
     if (car.damage >= 100 && !(car.fuse > 0)) {
       car.fuse = 5; car._tick = 99;
       if (driving && car === currentCar) showMsg('💥💥 100% DAMAGE — GET OUT (E)! 5 seconds!', 2500);
