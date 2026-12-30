@@ -1874,7 +1874,10 @@ function updateCamera(dt) {
       if (speedAbs > 4) camYawOff = lerp(camYawOff, 0, dt * 0.8);
       return;
     }
-    const targetYaw = car.heading + camYawOff;
+    // when reversing, swing the camera around so you can see where you're backing up to
+    const fwdSpeedC = car.vel.x * Math.sin(car.heading) + car.vel.z * Math.cos(car.heading);
+    const reversing = fwdSpeedC < -0.8;
+    const targetYaw = car.heading + (reversing ? Math.PI : 0) + camYawOff;
     camYaw = angleLerp(camYaw, targetYaw, 1 - Math.exp(-4.5 * dt));
     let dist = 8.6 + speedAbs * 0.05, height = 3.1;
     if (camMode === 1) { dist = 15; height = 6; }
