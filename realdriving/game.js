@@ -1952,12 +1952,12 @@ function updateHouseDoors(dt) {
 function updateCamera(dt) {
   if (driving) {
     const car = currentCar;
-    const speedAbs = car.vel.length();
+    const speedAbs = car.isPlane ? (car._flySpeed || 0) : car.vel.length(); // plane speed lives in _flySpeed, not vel
     if (camMode === 3) {
       // front view: camera ahead of the car, looking back at its grille/headlights
       camFrontYaw = angleLerp(camFrontYaw, car.heading + camYawOff, 1 - Math.exp(-5 * dt));
       const f = new THREE.Vector3(Math.sin(camFrontYaw), 0, Math.cos(camFrontYaw));
-      const desiredF = car.group.position.clone().addScaledVector(f, car.spec.len / 2 + 6.5);
+      const desiredF = car.group.position.clone().addScaledVector(f, car.spec.len / 2 + (car.isPlane ? 10 : 6.5));
       desiredF.y = car.group.position.y + 2.0;
       // pull in so the front camera doesn't end up inside a house (e.g. facing one in your driveway)
       const noseF = car.group.position.clone().addScaledVector(f, car.spec.len / 2);
@@ -1970,7 +1970,7 @@ function updateCamera(dt) {
       if (!foundF) { desiredF.x = noseF.x; desiredF.z = noseF.z; } // tight spot (driveway): sit on the nose
       camera.position.lerp(desiredF, 1 - Math.exp(-8 * dt));
       if (shake > 0.01) camera.position.x += rand(-shake, shake) * 0.1;
-      const lookF = car.group.position.clone(); lookF.y = 1.0;
+      const lookF = car.group.position.clone(); lookF.y = car.group.position.y + 1.0;
       camera.lookAt(lookF);
       if (speedAbs > 4) camYawOff = lerp(camYawOff, 0, dt * 0.8);
       return;
@@ -1981,14 +1981,15 @@ function updateCamera(dt) {
     const targetYaw = car.heading + (reversing ? Math.PI : 0) + camYawOff;
     camYaw = angleLerp(camYaw, targetYaw, 1 - Math.exp(-4.5 * dt));
     let dist = 8.6 + speedAbs * 0.05, height = 3.1;
-    if (camMode === 1) { dist = 15; height = 6; }
+    if (car.isPlane) { dist = 19 + speedAbs * 0.14; height = 5.2; } // sit well behind the wings, like the car cam
+    if (camMode === 1) { dist = car.isPlane ? 30 : 15; height = car.isPlane ? 9 : 6; }
     if (camMode === 2) {
       // hood cam: on the nose, looking forward
       const fwd = new THREE.Vector3(Math.sin(car.heading), 0, Math.cos(car.heading));
       const p = car.group.position.clone().addScaledVector(fwd, car.spec.len * 0.36);
-      p.y = car.group.position.y + 1.35;
+      p.y = car.group.position.y + (car.isPlane ? 2.7 : 1.35); // plane hood cam sits above the canopy
       camera.position.copy(p);
-      const look = p.clone().addScaledVector(fwd, 12); look.y = 1.1;
+      const look = p.clone().addScaledVector(fwd, 12); look.y = car.group.position.y + (car.isPlane ? 1.2 : 1.1);
       camera.lookAt(look);
       return;
     }
