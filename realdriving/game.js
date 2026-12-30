@@ -116,7 +116,8 @@ function clampToCountry(pos) {
 const ROAD_W = 14;
 const houseColliders = [];               // wall segments {minX,maxX,minZ,maxZ, name}
 const houseBounds = [];                  // whole-house footprints (minimap / inside checks)
-const circleColliders = [];              // {x,z,r,name}
+const circleColliders = [];              // {x,z,r,name,disabled?}
+const pickables = [];                    // bins/cones/hydrants you can pick up with J and throw
 const trafficCars = [];
 const parkedCars = [];
 const pedestrians = [];
@@ -370,6 +371,7 @@ function makeHouse(x, z, faceAngle, palette) {
     const c = toWorld(f.lx, f.lz);
     circleColliders.push({ x: c.x, z: c.z, r: f.r, name: 'furniture' });
   }
+  { const bc = toWorld(W / 2 - 1.2, D / 2 + 1.1); pickables.push({ obj: bin, x: bc.x, z: bc.z, kind: 'garbage can', landY: 0.53, vel: new THREE.Vector3(), carried: false, flying: false, col: null }); }
   const doorWorld = toWorld(doorX, D / 2 + 0.4);
   const hw = (alongX ? D : W) / 2 + 0.05, hd = (alongX ? W : D) / 2 + 0.05; // exact footprint
   const bounds = { minX: x - hw, maxX: x + hw, minZ: z - hd, maxZ: z + hd };
@@ -504,7 +506,9 @@ for (let i = 0; i < 8; i++) { // hydrants + mailboxes (on the sidewalk, never in
   const hb = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 0.66, 9), red); hb.position.y = 0.33; hb.castShadow = true; hyd.add(hb);
   const ht = new THREE.Mesh(new THREE.SphereGeometry(0.2, 9, 7), red); ht.position.y = 0.68; hyd.add(ht);
   hyd.position.set(r + side * 8.6, 0, along); scene.add(hyd);
-  circleColliders.push({ x: hyd.position.x, z: along, r: 0.4, name: 'a fire hydrant' });
+  const hydCol = { x: hyd.position.x, z: along, r: 0.4, name: 'a fire hydrant' };
+  circleColliders.push(hydCol);
+  pickables.push({ obj: hyd, x: hyd.position.x, z: along, kind: 'fire hydrant', landY: 0, vel: new THREE.Vector3(), carried: false, flying: false, col: hydCol });
 }
 /* roadworks cones on the dirt lot corner + one street */
 function makeCone(x, z) {
@@ -516,7 +520,9 @@ function makeCone(x, z) {
   const band = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.25, 0.2, 10), M.whitePaint);
   band.position.y = 0.45; g.add(band);
   g.position.set(x, 0, z); scene.add(g);
-  circleColliders.push({ x, z, r: 0.4, name: 'a traffic cone' });
+  const coneCol = { x, z, r: 0.4, name: 'a traffic cone' };
+  circleColliders.push(coneCol);
+  pickables.push({ obj: g, x, z, kind: 'traffic cone', landY: 0, vel: new THREE.Vector3(), carried: false, flying: false, col: coneCol });
 }
 for (let i = 0; i < 6; i++) makeCone(-88 + i * 2.2, 96 + rand(-1, 1));
 for (let i = 0; i < 4; i++) makeCone(36, -44 + i * 2.4);
@@ -1109,6 +1115,7 @@ let walkPhase = 0, personVelY = 0, grounded = true;
 let shake = 0, msgTimer = 0, started = false;
 let nearCar = null;
 let punchT = 0;
+let carriedPickable = null, nearPickable = null;
 let gameOverTimer = 0, gameOverReason = '';
 let nearDoor = null;
 let insideHouse = null;
@@ -1129,6 +1136,7 @@ function resolveCircle(pos, radius, name) {
   // returns impact speed (into the obstacle) or 0
   let impact = 0;
   for (const c of circleColliders) {
+    if (c.disabled) continue; // picked-up props have no collider until they land
     const dx = pos.x - c.x, dz = pos.z - c.z;
     const d2 = dx * dx + dz * dz, min = radius + c.r;
     if (d2 < min * min && d2 > 0.0001) {
@@ -1383,6 +1391,7 @@ function updateFoot(dt) {
   person.legL.rotation.x = sw; person.legR.rotation.x = -sw;
   person.armL.rotation.x = -sw * 0.8; person.armR.rotation.x = sw * 0.8;
   if (!grounded) { person.legL.rotation.x = 0.5; person.legR.rotation.x = -0.35; person.armL.rotation.x = -2.4; person.armR.rotation.x = -2.4; }
+  if (carriedPickable) { person.armL.rotation.x = -1.15; person.armR.rotation.x = -1.15; } // holding it out front with both hands
   if (punchT > 0) { // F punch: right arm swings out front
     punchT -= dt;
     const pp = clamp(1 - Math.max(punchT, 0) / 0.28, 0, 1);
@@ -1404,6 +1413,16 @@ function updateFoot(dt) {
     if (dd < 3.4) nearDoor = h;
     const b = h.bounds;
     if (gp.x > b.minX && gp.x < b.maxX && gp.z > b.minZ && gp.z < b.maxZ) insideHouse = h;
+  }
+  // nearest pick-up-able prop (garbage can / cone / hydrant) for J
+  nearPickable = null;
+  if (!carriedPickable) {
+    let bestPd = 2.3;
+    for (const pk of pickables) {
+      if (pk.carried || pk.flying) continue;
+      const d = Math.hypot(gp.x - pk.x, gp.z - pk.z);
+      if (d < bestPd) { bestPd = d; nearPickable = pk; }
+    }
   }
   // repair own/nearby car while on foot
   if (keys['KeyR'] && nearCar && nearCar.damage > 0) {
@@ -1753,6 +1772,48 @@ function updateExplosions(dt) {
   }
 }
 
+/* ---------- J: pick up / throw props (garbage cans, cones, hydrants) ---------- */
+function togglePickupThrow() {
+  if (carriedPickable) {
+    const pk = carriedPickable;
+    carriedPickable = null; pk.carried = false; pk.flying = true;
+    const ry = playerPerson.group.rotation.y;
+    pk.vel.set(Math.sin(ry) * 10, 5.5, Math.cos(ry) * 10);
+    noiseBurst(0.12, 0.15, 2000);
+    showMsg(`🎯 You threw the ${pk.kind}!`, 1200);
+  } else if (nearPickable) {
+    const pk = nearPickable;
+    carriedPickable = pk; pk.carried = true;
+    scene.attach(pk.obj); // bins live inside house groups — bring this one into the world
+    if (pk.col) pk.col.disabled = true;
+    thump(0.15);
+    showMsg(`Picked up the ${pk.kind} — J to throw it`, 1400);
+  }
+}
+function updatePickables(dt) {
+  for (const pk of pickables) {
+    if (pk.carried) {
+      const gp = playerPerson.group.position;
+      const ry = playerPerson.group.rotation.y;
+      pk.obj.position.set(gp.x + Math.sin(ry) * 0.75, gp.y + 1.0, gp.z + Math.cos(ry) * 0.75);
+      pk.obj.rotation.set(0, ry, 0);
+      if (pk.col) { pk.col.x = pk.obj.position.x; pk.col.z = pk.obj.position.z; pk.col.disabled = true; }
+    } else if (pk.flying) {
+      pk.vel.y -= 14 * dt;
+      pk.obj.position.addScaledVector(pk.vel, dt);
+      pk.obj.rotation.x += 8 * dt; pk.obj.rotation.z += 3 * dt;
+      if (pk.obj.position.y <= pk.landY) {
+        pk.obj.position.y = pk.landY;
+        pk.flying = false; pk.vel.set(0, 0, 0);
+        pk.obj.rotation.set(Math.random() < 0.35 ? Math.PI * 0.9 : 0, Math.random() * 6.28, Math.random() < 0.35 ? 0.4 : 0);
+        pk.x = pk.obj.position.x; pk.z = pk.obj.position.z;
+        if (pk.col) { pk.col.x = pk.x; pk.col.z = pk.z; pk.col.disabled = false; }
+        noiseBurst(0.12, 0.25, 700); thump(0.2);
+      }
+    }
+  }
+}
+
 /* ---------- F: punch (on foot) ---------- */
 function doPunch() {
   const now = performance.now() / 1000;
@@ -1912,8 +1973,12 @@ function updatePrompt() {
           ? '✈️ Press SPACE to take off · E to get out'
           : (currentCar._landing ? '✈️ Landing… press SPACE to go around' : '✈️ Flying — press SPACE to land'))
       : (currentCar.vel.length() < 1.2 ? 'Press E to get out and walk' : '');
+  } else if (carriedPickable) {
+    text = `Press J to throw the ${carriedPickable.kind}!`;
   } else if (nearDoor) {
     text = nearDoor.doorManual ? 'Press G to close the front door 🚪' : 'Press G to open the front door 🚪';
+  } else if (nearPickable) {
+    text = `Press J to pick up the ${nearPickable.kind}`;
   } else if (insideHouse) {
     text = '🏠 You\'re inside — mind the furniture!';
   } else if (nearCar) {
@@ -2102,6 +2167,7 @@ window.addEventListener('keydown', e => {
   if (!started) return;
   if (e.code === 'KeyE') toggleCar();
   if (e.code === 'KeyF') { if (driving) toggleCar(); else doPunch(); }
+  if (e.code === 'KeyJ' && !driving) togglePickupThrow();
   if (e.code === 'KeyC') { camMode = (camMode + 1) % 4; if (camMode === 3) camFrontYaw = currentCar.heading; showMsg(['📷 Chase camera', '📷 Far camera', '📷 Hood camera', '📷 Front camera'][camMode], 1000); }
   if (e.code === 'KeyA' && driving) aDownAt = performance.now();
   if (e.code === 'KeyG' && !driving && nearDoor) {
@@ -2213,6 +2279,7 @@ function loop(now) {
     updatePedestrians(dt);
     try { updateHouseDoors(dt); } catch (e) { if (!window.__houseErr) { window.__houseErr = 1; console.error('house update failed', e); } }
     try { updateExplosions(dt); } catch (e) { if (!window.__boomErr) { window.__boomErr = 1; console.error('explosion update failed', e); } }
+    try { updatePickables(dt); } catch (e) { if (!window.__pickErr) { window.__pickErr = 1; console.error('pickable update failed', e); } }
     if (gameOverTimer > 0) { gameOverTimer -= dt; if (gameOverTimer <= 0) showGameOver(); }
   }
 
