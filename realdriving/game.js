@@ -1314,6 +1314,15 @@ let beachFoam = null;
       const troof = new THREE.Mesh(new THREE.ConeGeometry(0.42, 0.5, 8), lgRed);
       troof.position.set(tx, 1.85, tz); cg.add(troof);
     }
+    // a toy sword planted in the sandcastle
+    const sword = new THREE.Group();
+    const bladeS = box(0.09, 0.75, 0.025, new THREE.MeshStandardMaterial({ color: 0xc8ccd2, roughness: 0.25, metalness: 0.8 }), 0, 0.45, 0, false);
+    sword.add(bladeS);
+    sword.add(box(0.36, 0.07, 0.07, new THREE.MeshStandardMaterial({ color: 0xd8a832, roughness: 0.35, metalness: 0.7 }), 0, 0.08, 0, false));
+    const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.24, 8), new THREE.MeshStandardMaterial({ color: 0x6b4c2e, roughness: 0.9 }));
+    grip.position.y = -0.06; sword.add(grip);
+    sword.position.set(0, 1.05, 0); sword.rotation.z = 0.28; sword.rotation.y = rand(0, 3);
+    cg.add(sword);
     cg.position.set(scx, 0, scz); scene.add(cg);
     circleColliders.push({ x: scx, z: scz, r: 1.1, name: 'a sandcastle' });
   }
@@ -1617,10 +1626,11 @@ function updateDriving(dt) {
   // integrate
   car.group.position.addScaledVector(car.vel, dt);
   clampToCountry(car.group.position);
-  // sink into water when you drive into the sea (and drag through it)
+  // firm on sand, drives through shallows — but once the water is OVER the car, it sinks
   {
     const wdNow = waterDepth(car.group.position.x, car.group.position.z);
-    car.group.position.y = -wdNow * 0.75;
+    const targetY = wdNow >= 1.9 ? -1.8 : 0;
+    car.group.position.y = lerp(car.group.position.y || 0, targetY, 1 - Math.exp(-3 * dt));
     if (wdNow > 0.05) car.vel.multiplyScalar(Math.max(0, 1 - 1.8 * dt));
   }
 
@@ -2313,6 +2323,27 @@ function explodeCar(car) {
     showMsg('💥 A car exploded!', 2200);
   }
 }
+/* ---------- water over the vehicle: EVACUATE IMMEDIATELY (5s) or it blows up with you in it ---------- */
+function updateEvacuation(dt) {
+  if (!driving) return;
+  const car = currentCar;
+  if (car.exploded) return;
+  const threshold = car.isPlane ? 2.2 : 1.9;
+  const wd = waterDepth(car.group.position.x, car.group.position.z);
+  if (wd >= threshold) {
+    car._evacT = (car._evacT || 0) + dt;
+    const sec = Math.max(0, Math.ceil(5 - car._evacT));
+    if (sec !== car._evacTick) {
+      car._evacTick = sec;
+      thump(0.25);
+      showMsg(`🌊 EVACUATE IMMEDIATELY! ${sec}s — get out (E)!`, 1100);
+    }
+    if (car._evacT >= 5) explodeCar(car);
+  } else {
+    car._evacT = 0; car._evacTick = 99;
+  }
+}
+
 function updateExplosions(dt) {
   for (const car of allVehicles) {
     if (car.exploded) {
@@ -2580,6 +2611,7 @@ function toggleCar() {
     currentCar = nearCar;
     currentCar.heading = currentCar.group.rotation.y;
     currentCar.engineOn = true; // key turns, engine starts
+    currentCar._evacT = 0; currentCar._evacTick = 99;
     if (currentCar.isPlane) {
       currentCar.throttle = 0; currentCar.vy = 0; currentCar._flySpeed = 0;
       currentCar._inCountry2 = currentCar.group.position.x > 380;
@@ -2937,6 +2969,7 @@ function loop(now) {
     try { updateHouseDoors(dt); } catch (e) { if (!window.__houseErr) { window.__houseErr = 1; console.error('house update failed', e); } }
     try { updateExplosions(dt); } catch (e) { if (!window.__boomErr) { window.__boomErr = 1; console.error('explosion update failed', e); } }
     try { updateBombs(dt); } catch (e) { if (!window.__bombErr) { window.__bombErr = 1; console.error('bomb update failed', e); } }
+    try { updateEvacuation(dt); } catch (e) { if (!window.__evacErr) { window.__evacErr = 1; console.error('evacuation update failed', e); } }
     try { updatePickables(dt); } catch (e) { if (!window.__pickErr) { window.__pickErr = 1; console.error('pickable update failed', e); } }
     // refuel while stopped at a gas station (driving it, or parked at the pumps on foot)
     try {
