@@ -3077,7 +3077,9 @@ function updateTow(dt) {
     car.group.rotation.x *= Math.exp(-3 * dt); car.group.rotation.z *= Math.exp(-3 * dt);
     if (T.attachT > 1.3 && !T.drivingToStation) { T.drivingToStation = true; showMsg('🛻 Towing you to the gas station...', 2200); hornSound(); }
     if (T.drivingToStation) {
+      T.haulT = (T.haulT || 0) + dt;
       const dest = new THREE.Vector3(T.station.x + 2, 0, T.station.z + 4);
+      if (T.haulT > 18) { truck.group.position.copy(dest); truck._spd = 0; } // stuck on a corner? just roll in
       const d = driveTowTruckToward(truck, dest, dt, 19);
       car.group.position.copy(bedWorld(truck));
       car.heading = truck.heading; car.group.rotation.y = truck.heading;
