@@ -20,8 +20,9 @@ function angleLerp(a, b, t) {
 }
 
 /* ---------- renderer / scene ---------- */
+const isCoarse = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches); // phone / iPad
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, isCoarse ? 1.25 : 1.5));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -36,7 +37,7 @@ const hemi = new THREE.HemisphereLight(0xcfe6ff, 0x6b7050, 0.85);
 scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xfff2d8, 2.0);
 sun.castShadow = true;
-sun.shadow.mapSize.set(1024, 1024);
+sun.shadow.mapSize.set(isCoarse ? 512 : 1024, isCoarse ? 512 : 1024);
 sun.shadow.camera.left = -55; sun.shadow.camera.right = 55;
 sun.shadow.camera.top = 55; sun.shadow.camera.bottom = -55;
 sun.shadow.camera.far = 260;
@@ -2923,10 +2924,23 @@ canvas.addEventListener('pointercancel', () => { dragging = false; });
 
 /* touch buttons */
 const touchMap = { left: 'KeyA', right: 'KeyD', gas: 'KeyW', brake: 'KeyS' };
+const touchActions = { bombF: 'KeyB', bombB: 'KeyQ', punch: 'KeyF', door: 'KeyG', pickup: 'KeyJ', space: 'Space', run: 'ShiftLeft' };
 document.querySelectorAll('#touch button[data-tk]').forEach(btn => {
   const tk = btn.dataset.tk;
-  const on = e => { e.preventDefault(); btn.classList.add('on'); if (tk === 'enter') toggleCar(); else keys[touchMap[tk]] = true; };
-  const off = e => { e.preventDefault(); btn.classList.remove('on'); if (touchMap[tk]) keys[touchMap[tk]] = false; };
+  const on = e => {
+    e.preventDefault(); btn.classList.add('on');
+    if (tk === 'enter') toggleCar();
+    else if (touchActions[tk]) {
+      const code = touchActions[tk];
+      window.dispatchEvent(new KeyboardEvent('keydown', { code, key: code, bubbles: true }));
+      if (tk !== 'space' && tk !== 'run') setTimeout(() => window.dispatchEvent(new KeyboardEvent('keyup', { code, key: code, bubbles: true })), 120);
+    } else keys[touchMap[tk]] = true;
+  };
+  const off = e => {
+    e.preventDefault(); btn.classList.remove('on');
+    if (touchActions[tk]) window.dispatchEvent(new KeyboardEvent('keyup', { code: touchActions[tk], key: touchActions[tk], bubbles: true }));
+    else if (touchMap[tk]) keys[touchMap[tk]] = false;
+  };
   btn.addEventListener('pointerdown', on);
   btn.addEventListener('pointerup', off);
   btn.addEventListener('pointerleave', off);

@@ -53,6 +53,12 @@
         <button data-tk="gas" type="button">▲</button>
         <button data-tk="enter" id="touchEnter" type="button">E</button>
       </div>
+      <div class="tactions">
+        <button data-tk="space" type="button" class="wide">SPACE</button>
+        <div class="trow"><button data-tk="bombF" type="button">💣B</button><button data-tk="bombB" type="button">💣Q</button></div>
+        <div class="trow"><button data-tk="punch" type="button">👊</button><button data-tk="door" type="button">🚪</button><button data-tk="pickup" type="button">✋</button></div>
+        <div class="trow"><button data-tk="run" type="button">🏃</button></div>
+      </div>
     </div>
   </div>
 
@@ -65,6 +71,7 @@
         <li><b>Tap A</b> — flip the camera to the front of your car (tap again for chase view). Hold A or ← to steer left.</li>
         <li><b>F</b> — on foot, punch! Knocks pedestrians over and dents cars (+3% damage).</li>
         <li><b>J</b> — on foot, pick up garbage cans, traffic cones, fire hydrants and beach balls; press J again to throw them. A thrown prop kills a pedestrian it hits and dents cars (+5% damage) — and bombs can completely blow up houses!</li>
+        <li><b>📱 Phone / iPad</b> — on-screen buttons appear automatically: ▲▼ drive/walk, ◀▶ steer/strafe, E get in/out, SPACE (handbrake / jump / take-off / land), 💣B/Q bombs, 👊 punch, 🚪 door, ✋ pick up/throw, 🏃 run. Drag anywhere else to look around. Landscape works best.</li>
         <li><b>B / Q</b> — throw/drop a bomb forward (B) or backward (Q) — from a car, the airplane, or on foot. You carry 5; each takes 2 seconds to reload. Vehicle bombs get a 2-second ground fuse, thrown bombs 1.2s — get clear! If you're in or right next to the blast, YOU LOST. Bombs can completely blow up houses.</li>
         <li><b>🌊 Deep water</b> — drive through the shallows fine, but once water goes OVER your car/airplane it starts sinking: <b>EVACUATE IMMEDIATELY!</b> Get out within 5 seconds or it blows up with you in it (YOU LOST). There are no walls — drive or walk straight into the deep ocean anywhere; the car sinks and is lost (reset ↺ for emergency fuel/repair, or Play Again after a blast).</li>
         <li><b>T / ⏻ button</b> — turn your engine on/off. Engine off = no throttle, no fuel burn, no engine sound (in the airplane you'll glide down).</li>
@@ -110,11 +117,11 @@
       </ul>
       <p class="nonitro">No nitro. No weapons. Just the street.</p>
       <button id="playBtn" type="button">Start driving</button>
-      <p class="version">Version <span id="version">0.16.7</span></p>
+      <p class="version">Version <span id="version">0.16.8</span></p>
     </div>
   </div>
 </div>
-<script type="module" src="game.js?v=41"></script>
+<script type="module" src="game.js?v=42"></script>
 <script>
   fetch('../VERSION?t=' + Date.now(), { cache: 'no-store' })
     .then(function (r) { return r.text(); })

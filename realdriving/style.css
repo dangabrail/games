@@ -39,6 +39,21 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0c0f14; fon
 #touch button.on { background: var(--accent); color: #111; }
 .tleft, .tright { display: flex; gap: 10px; }
 @media (pointer: coarse) { #touch { display: flex; } #minimap { width: 104px; height: 104px; top: 66px; } #dash { bottom: 8px; right: 8px; } }
+#touch .tactions { position: absolute; right: 12px; bottom: 92px; display: flex; flex-direction: column; gap: 8px; align-items: flex-end; pointer-events: none; }
+#touch .trow { display: flex; gap: 8px; }
+#touch button.wide { width: 104px; height: 52px; border-radius: 26px; font-size: .85rem; font-weight: 700; }
+#touch button.on { background: var(--accent); color: #111; }
+* { -webkit-tap-highlight-color: transparent; }
+body { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+@media (max-width: 560px) {
+  #minimap { width: 84px; height: 84px; top: 62px; right: 8px; }
+  #dash { transform: scale(0.82); transform-origin: bottom right; bottom: 4px; right: 2px; }
+  #topbar { left: 8px; right: 8px; }
+  .brand strong { font-size: .9rem; }
+  #topbtns button { padding: 6px 8px; font-size: .78rem; }
+  #touch button { width: 54px; height: 54px; }
+  #touch .tactions { bottom: 128px; }
+}
 
 /* Overlays */
 #start, #help, #gameover { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(5,8,13,.45); padding: 16px; z-index: 5; }
