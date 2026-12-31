@@ -1042,7 +1042,7 @@ function spawnPoliceReinforcements(n) {
 function triggerPoliceChase() {
   const wasWanted = wanted > 0;
   wanted = 1; escapeT = 0;
-  for (const c of policeCars) if (!(driving && c === currentCar) && !c.exploded) c.chasing = true; // wrecks stay put
+  for (const c of policeCars) if (!(driving && c === currentCar) && !c.exploded && !c._sunk) c.chasing = true; // wrecks (and sunken cruisers) stay put
   const made = spawnPoliceReinforcements(wasWanted ? 1 : 3); // hit a cop and more of them come (but not an army)
   showMsg(wasWanted
     ? (made ? '🚓 MORE police are coming for you!' : '🚓 The police are still after you!')
@@ -2144,7 +2144,7 @@ function updateFoot(dt) {
   }
   // a STOPPED police cruiser (e.g. its officer got out and is chasing you on foot, slowly) can be stolen!
   for (const c of trafficCars) {
-    if (c.type !== 'police' || c.exploded) continue;
+    if (c.type !== 'police' || c.exploded || c._sunk) continue;
     const spd = c._arrestParked ? 0 : (c.chasing ? (c._chaseSpeed || 0) : (c.loop ? c.speed : 0));
     if (spd > 2) continue;
     const d = Math.hypot(gp.x - c.group.position.x, gp.z - c.group.position.z);
@@ -2163,7 +2163,7 @@ function updateFoot(dt) {
     jailWindow.escaped = true;
     showMsg('🏃 You escaped from jail! The police are coming — keep moving!', 3200);
     wanted = 1;
-    for (const c of policeCars) if (!c.exploded && !(driving && currentCar === c)) c.chasing = true;
+    for (const c of policeCars) if (!c.exploded && !c._sunk && !(driving && currentCar === c)) c.chasing = true;
     spawnPoliceReinforcements(2); // escaping brings more of them
   }
   // nearest pick-up-able prop (garbage can / cone / hydrant) for J
@@ -2228,11 +2228,23 @@ function updatePoliceChase(car, dt, t) {
     const ahead = ox * nfx + oz * nfz, lat = ox * nfz - oz * nfx;
     if (ahead > 0 && ahead < 5.5 && Math.abs(lat) < 2.1) { sp = Math.min(sp, other === currentCar && driving ? sp : 6); }
   }
+  { const wdNow = waterDepth(pos.x, pos.z); if (wdNow > 0.05) sp *= clamp(1 - wdNow * 0.5, 0.15, 1); } // water drag slows them down
   pos.x += nfx * sp * dt; pos.z += nfz * sp * dt;
   clampToCountry(pos);
   collideHouses(pos, { x: 0, z: 0 }, 1.7, [{ dx: 0, dz: 0 }]); // police cars bounce off houses too
   resolveCircle(pos, 1.1, 'obstacle');
   pushOutOfJail(pos); // hard rule: no police car ever gets inside the jail
+  // deep water sinks police cars too, just like yours — once under, that cruiser is finished
+  {
+    const wdAfter = waterDepth(pos.x, pos.z);
+    pos.y = lerp(pos.y || 0, wdAfter >= 1.9 ? -1.8 : 0, 1 - Math.exp(-3 * dt));
+    if (wdAfter >= 1.9 && pos.y < -1.2) car._sunk = true;
+    if (car._sunk) {
+      car.chasing = false; car._chaseSpeed = 0; flashPolice(car, t);
+      if (!car._sunkMsg) { car._sunkMsg = true; showMsg('🚓 A police car sank under the water!', 1800); }
+      return;
+    }
+  }
   car.group.rotation.y = car.heading;
   car._chaseSpeed = sp;
   car._spin = (car._spin || 0) + sp * dt / 0.34;
@@ -2413,7 +2425,7 @@ function updateTraffic(dt, t) {
     const focus = driving ? currentCar.group.position : playerPerson.group.position;
     let nearest = 1e9;
     for (const c of policeCars) {
-      if (driving && c === currentCar) continue;
+      if ((driving && c === currentCar) || c._sunk) continue; // sunken cruisers don't count — you can escape them by drowning them!
       nearest = Math.min(nearest, Math.hypot(c.group.position.x - focus.x, c.group.position.z - focus.z));
     }
     escapeT = nearest > 55 ? escapeT + dt : 0;
@@ -3137,6 +3149,17 @@ function doPunch() {
   const ry = playerPerson.group.rotation.y;
   const fwdX = Math.sin(ry), fwdZ = Math.cos(ry); // direction you're facing
   noiseBurst(0.08, 0.1, 2600); // whoosh
+  // police officers in front of you DIE from one punch (and their cruiser is left for the taking)
+  for (const off of officers) {
+    if (off.state === 'inCar' || off.dead) continue;
+    const dx = off.group.position.x - gp.x, dz = off.group.position.z - gp.z;
+    if (Math.hypot(dx, dz) < 2.1 && dx * fwdX + dz * fwdZ > 0.2) {
+      off.dead = true; off.state = 'dead'; off._notice = 0;
+      thump(0.5); noiseBurst(0.15, 0.3, 900); shake = Math.max(shake, 0.25);
+      showMsg('💀 You punched the police officer — he dies! Press E to steal his cruiser!', 2000);
+      return;
+    }
+  }
   // pedestrians in front of you go down
   for (const ped of pedestrians) {
     const dx = ped.group.position.x - gp.x, dz = ped.group.position.z - gp.z;
