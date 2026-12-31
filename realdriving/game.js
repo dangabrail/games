@@ -108,6 +108,8 @@ const M = {
 const WORLD = 252;                       // half-size of the ginormous city
 const ROADS = [-210, -150, -90, -30, 30, 90, 150, 210]; // road centre lines (x and z)
 const COUNTRY2_OX = 700;                 // second country sits 700m east across the ocean
+const WATER_CX = 420, WATER_CZ = 180, WATER_HALF = 124; // the Water City: a floating platform city in the south-east ocean
+function regionOx(x) { return x > 560 ? COUNTRY2_OX : (x > 340 ? WATER_CX : 0); }
 function clampToCountry(pos) {
   // no invisible walls: you can drive/walk out into the ocean in any direction
   pos.x = clamp(pos.x, -340, 1020);
@@ -115,6 +117,8 @@ function clampToCountry(pos) {
 }
 function waterDepth(x, z) {
   // how deep the water is here (0 on land, up to 2.4m out at sea, deepening past every shoreline)
+  if (Math.abs(x - WATER_CX) < WATER_HALF + 2 && Math.abs(z - WATER_CZ) < WATER_HALF + 2) return 0; // Water City deck is dry
+  if (x > 244 && x < 304 && z > WATER_CZ - 8 && z < WATER_CZ + 8) return 0; // bridge causeway to the Water City is dry
   if (x < 380) {
     if (x > 34 && x < 56 && z < 0 && z >= -262) return 0; // mountain pass land stays dry
     let d = 0;
@@ -138,9 +142,23 @@ const pedestrians = [];
 const clouds = [];
 
 function onRoad(x, z) {
+  if (x > 200 && x < 304 && Math.abs(z - WATER_CZ) < ROAD_W / 2 + 1) return true; // bridge approach road + causeway
+  const ox = regionOx(x);
+  if (ox === WATER_CX) {
+    const lines = [-90, -30, 30, 90];
+    return lines.some(r => Math.abs((x - ox) - r) < ROAD_W / 2 + 1) || lines.some(r => Math.abs((z - WATER_CZ) - r) < ROAD_W / 2 + 1);
+  }
+  if (ox) return [-60, 0, 60].some(r => Math.abs((x - ox) - r) < ROAD_W / 2 + 1) || [-60, 0, 60].some(r => Math.abs(z - r) < ROAD_W / 2 + 1);
   return ROADS.some(r => Math.abs(x - r) < ROAD_W / 2 + 1) || ROADS.some(r => Math.abs(z - r) < ROAD_W / 2 + 1);
 }
 function onSidewalk(x, z) {
+  if (x > 200 && x < 304 && Math.abs(z - WATER_CZ) < ROAD_W / 2 + 3.2) return true;
+  const ox = regionOx(x);
+  if (ox === WATER_CX) {
+    const lines = [-90, -30, 30, 90];
+    return lines.some(r => Math.abs((x - ox) - r) < ROAD_W / 2 + 3.2) || lines.some(r => Math.abs((z - WATER_CZ) - r) < ROAD_W / 2 + 3.2);
+  }
+  if (ox) return [-60, 0, 60].some(r => Math.abs((x - ox) - r) < ROAD_W / 2 + 3.2) || [-60, 0, 60].some(r => Math.abs(z - r) < ROAD_W / 2 + 3.2);
   return ROADS.some(r => Math.abs(x - r) < ROAD_W / 2 + 3.2 || Math.abs(z - r) < ROAD_W / 2 + 3.2);
 }
 function box(w, h, d, mat, x = 0, y = 0, z = 0, cast = true, recv = true) {
@@ -839,11 +857,11 @@ function addDriver(car) {
   p.group.position.copy(car.group.position);
   p.group.visible = false;
   scene.add(p.group);
-  const inC2 = car.group.position.x > 380;
+  const oxR = regionOx(car.group.position.x);
   const ped = {
     ...p, alongX: true, road: 0, offset: 0, dir: 1, speed: rand(1.1, 1.8), walkPhase: rand(0, 6),
     knocked: 0, heading: 0, driverFor: car, state: 'inCar', standT: 0,
-    loX: inC2 ? COUNTRY2_OX - 100 : -100, hiX: inC2 ? COUNTRY2_OX + 100 : 100,
+    loX: oxR - 100, hiX: oxR + 100, midX: oxR, midZ: oxR === WATER_CX ? WATER_CZ : 0,
   };
   car.driver = ped;
   pedestrians.push(ped);
@@ -999,7 +1017,7 @@ for (const [bx, bz] of [
 ]) spawnPatrolCop(bx, bz);
 /* every police car in the neighbourhood (parked cruiser + patrolling cruiser) */
 const policeCars = [...parkedCars, ...trafficCars].filter(c => c.type === 'police');
-let wanted = 0, escapeT = 0, catchRisk = 0, lastReinforceAt = -99;
+let wanted = 0, escapeT = 0, catchRisk = 0, lastReinforceAt = -99, waterWelcomed = false;
 function spawnPoliceReinforcements(n) {
   if (policeCars.length >= 16) return 0;
   const now = performance.now() / 1000;
@@ -1007,9 +1025,10 @@ function spawnPoliceReinforcements(n) {
   lastReinforceAt = now;
   n = Math.min(n, 16 - policeCars.length);
   const tp = driving ? currentCar.group.position : playerPerson.group.position;
-  const ox = tp.x > 380 ? COUNTRY2_OX : 0;
-  const xLines = ox ? [-60, 0, 60].map(r => ox + r) : ROADS;
-  const zLines = ox ? [-60, 0, 60] : ROADS;
+  const ox = regionOx(tp.x);
+  const isWater = ox === WATER_CX, oz = isWater ? WATER_CZ : 0;
+  const xLines = isWater ? [-90, -30, 30, 90].map(r => ox + r) : ox ? [-60, 0, 60].map(r => ox + r) : ROADS;
+  const zLines = isWater ? [-90, -30, 30, 90].map(r => oz + r) : ox ? [-60, 0, 60] : ROADS;
   const cands = [];
   for (const ix of xLines) for (const iz of zLines) {
     const d = Math.hypot(ix - tp.x, iz - tp.z);
@@ -1023,7 +1042,7 @@ function spawnPoliceReinforcements(n) {
   }
   while (spots.length < n) { // near the map edge: fall back to a ring around you
     const a = rand(0, Math.PI * 2), r = rand(52, 85);
-    spots.push({ x: clamp(tp.x + Math.sin(a) * r, ox ? ox - 115 : -238, ox ? ox + 115 : 238), z: clamp(tp.z + Math.cos(a) * r, ox ? -115 : -238, ox ? 115 : 238) });
+    spots.push({ x: clamp(tp.x + Math.sin(a) * r, ox ? ox - 115 : -238, ox ? ox + 115 : 238), z: clamp(tp.z + Math.cos(a) * r, ox ? oz - 115 : -238, ox ? oz + 115 : 238) });
   }
   let made = 0;
   for (const s of spots) {
@@ -1055,10 +1074,12 @@ function clearPoliceChase(lost) {
     if (!c.chasing) continue;
     c.chasing = false;
     if (!c.loop) { // reinforcement cruiser: settle into a normal patrol loop around the nearest block
-      const ox2 = c.group.position.x > 380 ? COUNTRY2_OX : 0;
+      const ox2 = regionOx(c.group.position.x);
+      const isW2 = ox2 === WATER_CX;
       const centres = ox2 ? [-60, 0, 60] : [-180, -120, -60, 0, 60, 120, 180];
-      const nearC = v => centres.reduce((b, cc) => Math.abs(cc - v) < Math.abs(b - v) ? cc : b, centres[0]);
-      c.loop = loopWaypoints(ox2 + nearC(c.group.position.x - ox2), nearC(c.group.position.z), true);
+      const centresZ = isW2 ? [-60, 0, 60].map(r => WATER_CZ + r) : centres;
+      const nearC = (list, v) => list.reduce((b, cc) => Math.abs(cc - v) < Math.abs(b - v) ? cc : b, list[0]);
+      c.loop = loopWaypoints(ox2 + nearC(centres, c.group.position.x - ox2), nearC(centresZ, c.group.position.z), true);
       c.speed = rand(8, 12);
     }
     { // head for its nearest loop waypoint
@@ -1118,6 +1139,188 @@ parkedCars.push(plane1);
   const ocean = new THREE.Mesh(new THREE.CircleGeometry(1700, 24),
     new THREE.MeshStandardMaterial({ color: 0x2e6ea8, roughness: 0.15, metalness: 0.25 }));
   ocean.rotation.x = -Math.PI / 2; ocean.position.set(350, -0.7, 0); scene.add(ocean);
+}
+/* ---------- WATER CITY 🌊 a whole city floating on a platform in the ocean (exactly like land, but on water) ---------- */
+const WATER_PALETTES = [
+  { wall: 0xe8f0ee, roof: 0x2e7a8a }, { wall: 0xd8ecec, roof: 0x3a8ab0 },
+  { wall: 0xf0e9d8, roof: 0xa85f3c }, { wall: 0xe2e2e8, roof: 0x51606e },
+];
+const waterLots = [];
+{
+  const CX = WATER_CX, CZ = WATER_CZ, H = WATER_HALF;
+  const pontMat = new THREE.MeshStandardMaterial({ color: 0x2b4a5a, roughness: 0.6, metalness: 0.5 });
+  // main deck: a giant floating slab with its top at driving height (y=0)
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(H * 2 + 8, 2.2, H * 2 + 8),
+    new THREE.MeshStandardMaterial({ map: dirtTex, color: 0x8fa8a4, roughness: 0.95 }));
+  deck.position.set(CX, -1.12, CZ); deck.receiveShadow = true; scene.add(deck);
+  // glowing aqua edge trim so the platform reads from the air/sea
+  const trimMat = new THREE.MeshStandardMaterial({ color: 0x2ea8b8, emissive: 0x1a7a8a, emissiveIntensity: 0.7 });
+  scene.add(box(H * 2 + 8, 0.14, 1.4, trimMat, CX, 0.05, CZ - H - 3.6, false));
+  scene.add(box(H * 2 + 8, 0.14, 1.4, trimMat, CX, 0.05, CZ + H + 3.6, false));
+  scene.add(box(1.4, 0.14, H * 2 + 8, trimMat, CX - H - 3.6, 0.05, CZ, false));
+  scene.add(box(1.4, 0.14, H * 2 + 8, trimMat, CX + H + 3.6, 0.05, CZ, false));
+  // pontoons along every side, half-submerged
+  for (const s of [-1, 1]) {
+    const pN = new THREE.Mesh(new THREE.CylinderGeometry(1.8, 1.8, H * 2, 10), pontMat);
+    pN.rotation.z = Math.PI / 2; pN.position.set(CX, -1.15, CZ + s * (H + 7)); scene.add(pN);
+    const pE = new THREE.Mesh(new THREE.CylinderGeometry(1.8, 1.8, H * 2, 10), pontMat);
+    pE.rotation.x = Math.PI / 2; pE.position.set(CX + s * (H + 7), -1.15, CZ); scene.add(pE);
+  }
+  // support pillars dropping into the sea
+  for (const [px, pz] of [[-H, -H], [0, -H], [H, -H], [-H, 0], [H, 0], [-H, H], [0, H], [H, H]]) {
+    const pil = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.9, 4.5, 10), pontMat);
+    pil.position.set(CX + px, -1.8, CZ + pz); scene.add(pil);
+  }
+  // roads: the same grid as a land city, painted on the deck
+  for (const r of [-90, -30, 30, 90]) {
+    const rv = new THREE.Mesh(new THREE.PlaneGeometry(14, H * 2 + 8), M.asphalt);
+    rv.rotation.x = -Math.PI / 2; rv.position.set(CX + r, 0.03, CZ); rv.receiveShadow = true; scene.add(rv);
+    const rh = new THREE.Mesh(new THREE.PlaneGeometry(H * 2 + 8, 14), M.asphalt);
+    rh.rotation.x = -Math.PI / 2; rh.position.set(CX, 0.035, CZ + r); rh.receiveShadow = true; scene.add(rh);
+    for (let p = -118; p <= 118; p += 10) {
+      if ([-90, -30, 30, 90].some(o => Math.abs(p - o) < 11)) continue;
+      const d1 = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 3), M.whitePaint);
+      d1.rotation.x = -Math.PI / 2; d1.position.set(CX + r, 0.06, CZ + p); scene.add(d1);
+      const d2 = new THREE.Mesh(new THREE.PlaneGeometry(3, 0.28), M.whitePaint);
+      d2.rotation.x = -Math.PI / 2; d2.position.set(CX + p, 0.06, CZ + r); scene.add(d2);
+    }
+  }
+  // houses on blocks, just like home (enterable, with interiors)
+  for (const bx of [-60, 0, 60]) for (const bz of [-60, 0, 60]) {
+    const lots = [
+      { x: CX + bx - 12, z: CZ + bz - 12, face: Math.PI }, { x: CX + bx + 12, z: CZ + bz - 12, face: Math.PI },
+      { x: CX + bx - 12, z: CZ + bz + 12, face: 0 }, { x: CX + bx + 12, z: CZ + bz + 12, face: 0 },
+    ];
+    for (const lot of lots) {
+      const h = makeHouse(lot.x, lot.z, lot.face, pick(WATER_PALETTES));
+      waterLots.push(h); houseLots.push(h);
+    }
+  }
+  // planter trees along the streets + lamps on every corner, like a land city
+  for (const r of [-90, -30, 30, 90]) for (let p = -112; p < 112; p += rand(18, 30)) {
+    const side = Math.random() < 0.5 ? -1 : 1;
+    if (Math.random() < 0.4) makeTree(CX + r + side * 11.5, CZ + p + rand(-2, 2), Math.random() < 0.3);
+    if (Math.random() < 0.4) makeTree(CX + p + rand(-2, 2), CZ + r + side * 11.5, Math.random() < 0.3);
+  }
+  for (const rx of [-90, -30, 30, 90]) for (const rz of [-90, -30, 30, 90]) {
+    makeLamp(CX + rx + 8.4, CZ + rz + 8.4, Math.PI);
+    makeLamp(CX + rx - 8.4, CZ + rz - 8.4, 0);
+    const off = ((((rx + rz) / 30) % 12) + 12) % 12;
+    intersections.push({ x: CX + rx, z: CZ + rz, off });
+    makeTrafficLight(CX + rx + 8.2, CZ + rz - 8.2, Math.PI / 2, off);
+    makeTrafficLight(CX + rx - 8.2, CZ + rz + 8.2, -Math.PI / 2, off);
+  }
+  // traffic looping the blocks, exactly like home
+  const WC_COLORS = [0xe8f0ee, 0x2ea8b8, 0xe8b820, 0xd96a3a, 0x51606e, 0xe8e0d0];
+  for (const bx of [-60, 0, 60]) for (const bz of [-60, 0, 60]) {
+    const wps = loopWaypoints(CX + bx, CZ + bz, Math.random() < 0.5);
+    const n = pick([1, 1, 2]);
+    for (let i = 0; i < n; i++) {
+      const t = Math.random();
+      const car = spawnCar(pick(['sedan', 'hatch', 'suv', 'pickup', 'van', 'taxi']), pick(WC_COLORS), 0, 0, 0);
+      if (car.type === 'taxi') car.paintMat.color.set(0xe8b820);
+      car.loop = wps; car.wpIndex = Math.floor(t * 4); car.loopT = t * 4 - car.wpIndex;
+      const a = wps[car.wpIndex % 4], b = wps[(car.wpIndex + 1) % 4];
+      car.group.position.lerpVectors(a, b, car.loopT);
+      car.heading = Math.atan2(b.x - a.x, b.z - a.z);
+      car.group.rotation.y = car.heading;
+      car.speed = rand(7.5, 11);
+      trafficCars.push(car);
+    }
+  }
+  // two patrolling police cruisers on the platform
+  for (const [bx, bz] of [[-60, -60], [0, 60]]) {
+    const cop = spawnPatrolCopWater(CX + bx, CZ + bz);
+    policeCars.push(cop);
+  }
+  function spawnPatrolCopWater(bx, bz) {
+    const wps = loopWaypoints(bx, bz, Math.random() < 0.5);
+    const cop = spawnCar('police', 0xe8e8e8, 0, 0, 0);
+    const t = Math.random();
+    cop.loop = wps; cop.wpIndex = Math.floor(t * 4); cop.loopT = t * 4 - cop.wpIndex;
+    const a = wps[cop.wpIndex % 4], b = wps[(cop.wpIndex + 1) % 4];
+    cop.group.position.lerpVectors(a, b, cop.loopT);
+    cop.heading = Math.atan2(b.x - a.x, b.z - a.z);
+    cop.group.rotation.y = cop.heading;
+    cop.speed = rand(11, 14);
+    trafficCars.push(cop);
+    return cop;
+  }
+  // parked cars with drivers on the driveways (stealable, like everywhere else)
+  for (let i = 0; i < 7; i++) {
+    const lot = pick(waterLots);
+    const fwd = new THREE.Vector3(Math.sin(lot.faceAngle), 0, Math.cos(lot.faceAngle));
+    const side = new THREE.Vector3(fwd.z, 0, -fwd.x);
+    const p = new THREE.Vector3(lot.x, 0, lot.z).addScaledVector(fwd, rand(7.5, 10)).addScaledVector(side, pick([-2.6, 2.6]));
+    const pc = spawnCar(pick(['sedan', 'hatch', 'suv', 'pickup', 'van']), pick(WC_COLORS), p.x, p.z, lot.faceAngle + Math.PI);
+    parkedCars.push(pc); addDriver(pc);
+  }
+  // bridge causeway from the mainland east shore straight to the platform (mind the rails!)
+  {
+    const deckB = new THREE.Mesh(new THREE.BoxGeometry(54, 2.2, 14),
+      new THREE.MeshStandardMaterial({ map: dirtTex, color: 0x8fa8a4, roughness: 0.95 }));
+    deckB.position.set(272, -1.12, CZ); deckB.receiveShadow = true; scene.add(deckB);
+    const roadB = new THREE.Mesh(new THREE.PlaneGeometry(54, 13), M.asphalt);
+    roadB.rotation.x = -Math.PI / 2; roadB.position.set(272, 0.03, CZ); roadB.receiveShadow = true; scene.add(roadB);
+    const landStrip = new THREE.Mesh(new THREE.PlaneGeometry(46, 13), M.asphalt); // road on the mainland leading to the bridge
+    landStrip.rotation.x = -Math.PI / 2; landStrip.position.set(228, 0.03, CZ); landStrip.receiveShadow = true; scene.add(landStrip);
+    for (const s of [-1, 1]) {
+      scene.add(box(54, 0.5, 0.4, pontMat, 272, 0.85, CZ + s * 6.6, false));
+      houseColliders.push({ minX: 247, maxX: 298, minZ: CZ + s * 6.6 - 0.5, maxZ: CZ + s * 6.6 + 0.5, name: 'the bridge rail' });
+    }
+    for (let bx = 256; bx <= 292; bx += 12) for (const s of [-1, 1]) {
+      const pil = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.4, 4.5, 8), pontMat);
+      pil.position.set(bx, -1.8, CZ + s * 5.5); scene.add(pil);
+    }
+  }
+  // boat dock on the south-west edge with its own speedboat moored alongside
+  {
+    const pier = new THREE.Mesh(new THREE.BoxGeometry(36, 1.8, 12),
+      new THREE.MeshStandardMaterial({ map: dirtTex, color: 0x9a7a58, roughness: 1 }));
+    pier.position.set(CX - H - 14, -0.95, CZ + 62); pier.receiveShadow = true; scene.add(pier);
+    for (const [px, pz] of [[-14, -4], [-14, 4], [14, -4], [14, 4]]) {
+      const pil = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 3.5, 8), pontMat);
+      pil.position.set(CX - H - 14 + px, -1.2, CZ + 62 + pz); scene.add(pil);
+    }
+    scene.add(box(2, 1.2, 2, M.concrete, CX - H - 24, 0.6, CZ + 58, false)); // crates on the dock
+    scene.add(box(1.6, 1, 1.6, M.concrete, CX - H - 21, 0.5, CZ + 66, false));
+    parkedCars.push(spawnBoat(0x2e9ec4, CX - H - 16, CZ + 70, -Math.PI / 2)); // nose west, ready to roll
+  }
+  // lighthouse holding the north-east corner, lamp burning day and night
+  {
+    const lx = CX + H - 10, lz = CZ - H + 10;
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 3.2, 3, 12), M.concrete);
+    base.position.set(lx, 1.5, lz); base.castShadow = true; scene.add(base);
+    const tower = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 2.1, 12, 12),
+      new THREE.MeshStandardMaterial({ color: 0xf2f0e8, roughness: 0.8 }));
+    tower.position.set(lx, 9, lz); tower.castShadow = true; scene.add(tower);
+    const bandMat = new THREE.MeshStandardMaterial({ color: 0xc0392b, roughness: 0.8 });
+    for (const by of [5.5, 10.5]) {
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(1.85, 2.0, 1.8, 12), bandMat);
+      band.position.set(lx, by, lz); scene.add(band);
+    }
+    const lampM = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 1.8, 10),
+      new THREE.MeshStandardMaterial({ color: 0xffe9a8, emissive: 0xffd97a, emissiveIntensity: 2.4 }));
+    lampM.position.set(lx, 15.8, lz); scene.add(lampM);
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(1.9, 1.8, 12), bandMat);
+    roof.position.set(lx, 17.6, lz); roof.castShadow = true; scene.add(roof);
+    const ll = new THREE.PointLight(0xffd9a0, 50, 150, 1.4);
+    ll.position.set(lx, 16, lz); scene.add(ll);
+    circleColliders.push({ x: lx, z: lz, r: 3.2, name: 'the lighthouse' });
+    houseBounds.push({ minX: lx - 3, maxX: lx + 3, minZ: lz - 3, maxZ: lz + 3 });
+  }
+  // edge lamps twinkling around the deck + the city sign at the bridge entrance
+  {
+    const postMat = new THREE.MeshStandardMaterial({ color: 0x2b3a42, roughness: 0.6, metalness: 0.5 });
+    const lampMat2 = new THREE.MeshStandardMaterial({ color: 0xbfeef5, emissive: 0x9fe8f5, emissiveIntensity: 1.6 });
+    for (let p = -H + 4; p <= H - 4; p += 24) {
+      for (const [ex, ez] of [[CX + p, CZ - H + 4], [CX + p, CZ + H - 4], [CX - H + 4, CZ + p], [CX + H - 4, CZ + p]]) {
+        scene.add(box(0.16, 1.1, 0.16, postMat, ex, 0.55, ez, false));
+        scene.add(box(0.34, 0.2, 0.34, lampMat2, ex, 1.15, ez, false));
+      }
+    }
+    makeSign(CX - H - 6, CZ - 10, Math.PI / 2, '#0e7a8a', 'WATER CITY');
+  }
 }
 const C2_PALETTES = [
   { wall: 0xf2e6cf, roof: 0xb06a48 }, { wall: 0xe8d8c8, roof: 0xa85f3c },
@@ -1329,6 +1532,7 @@ makeGasStation(-120, 120);
 makeGasStation(120, -120);
 makeGasStation(152, 28); // by the airport taxiway
 makeGasStation(COUNTRY2_OX + 60, 60);
+makeGasStation(WATER_CX + 60, WATER_CZ + 60); // ⛽ the gas station out on the water!
 makeGasStation(-180, -180);
 makeGasStation(180, 180);
 
@@ -2402,14 +2606,14 @@ function updateFlight(dt) {
   if (!car._teleCd) car._teleCd = 0;
   car._teleCd = Math.max(0, car._teleCd - dt);
   if (car._teleCd <= 0) {
-    if (!car._inCountry2 && pos.x > 430) {
+    if (!car._inCountry2 && pos.x > 430 && Math.abs(pos.z) < 70) { // (not over the Water City — fly straight there instead)
       pos.set(COUNTRY2_OX - 165, 42, 0);
       car.heading = Math.PI / 2; car.group.rotation.y = car.heading;
       car.group.rotation.x = 0; car.group.rotation.z = 0;
       car._flySpeed = Math.max(speed, 42); car.vy = -2;
       car._inCountry2 = true; car._teleCd = 4;
       showMsg('✈️ Welcome to the other country! Land on the runway ahead.', 3000);
-    } else if (car._inCountry2 && pos.x < 430) {
+    } else if (car._inCountry2 && pos.x < 430 && Math.abs(pos.z) < 70) {
       pos.set(170, 42, 118);
       car.heading = Math.PI; car.group.rotation.y = car.heading;
       car.group.rotation.x = 0; car.group.rotation.z = 0;
@@ -2625,9 +2829,11 @@ function updatePedestrians(dt) {
       ped.armL.rotation.x = -2.3; ped.armR.rotation.x = -2.3; // arms up: "Hey, that's my car!"
       if (ped.standT <= 0) {
         // become a normal pedestrian on the nearest sidewalk
-        const inC2 = gp.x > 380;
-        const xLines = inC2 ? [-60, 0, 60].map(r => COUNTRY2_OX + r) : ROADS;
-        const zLines = inC2 ? [-60, 0, 60] : ROADS;
+        const oxR = regionOx(gp.x);
+        const isWater = oxR === WATER_CX;
+        const xLines = isWater ? [-90, -30, 30, 90].map(r => WATER_CX + r) : oxR ? [-60, 0, 60].map(r => COUNTRY2_OX + r) : ROADS;
+        const zLines = isWater ? [-90, -30, 30, 90].map(r => WATER_CZ + r) : oxR ? [-60, 0, 60] : ROADS;
+        ped.midX = oxR; ped.midZ = isWater ? WATER_CZ : 0; ped.loX = oxR - 100; ped.hiX = oxR + 100;
         let bestLine = zLines[0], bestD = 1e9, alongX = true;
         for (const r of xLines) { const dd = Math.abs(gp.x - r); if (dd < bestD) { bestD = dd; bestLine = r; alongX = false; } }
         for (const r of zLines) { const dd = Math.abs(gp.z - r); if (dd < bestD) { bestD = dd; bestLine = r; alongX = true; } }
@@ -2668,8 +2874,9 @@ function updatePedestrians(dt) {
     } else {
       gp.z += ped.dir * ped.speed * dt;
       ped.heading = ped.dir > 0 ? 0 : Math.PI;
-      if (gp.z > 100) ped.dir = -1;
-      if (gp.z < -100) ped.dir = 1;
+      const mz = ped.midZ || 0;
+      if (gp.z > mz + 100) ped.dir = -1;
+      if (gp.z < mz - 100) ped.dir = 1;
     }
     ped.group.rotation.y = ped.heading;
     ped.walkPhase += dt * 7;
@@ -3443,9 +3650,10 @@ function driveTowTruckToward(truck, target, dt, maxSpeed, slowAtEnd = true, excl
   return dist;
 }
 function towRoute(from, to) {
-  const ox = from.x > 380 ? COUNTRY2_OX : 0;
-  const xLines = ox ? [-60, 0, 60].map(r => ox + r) : ROADS;
-  const zLines = ox ? [-60, 0, 60] : ROADS;
+  const ox = regionOx(from.x);
+  const isWater = ox === WATER_CX;
+  const xLines = isWater ? [-90, -30, 30, 90].map(r => ox + r) : ox ? [-60, 0, 60].map(r => ox + r) : ROADS;
+  const zLines = isWater ? [-90, -30, 30, 90].map(r => WATER_CZ + r) : ox ? [-60, 0, 60] : ROADS;
   const nearestTo = p => {
     let best = { x: xLines[0], z: zLines[0] }, bd = 1e9;
     for (const ix of xLines) for (const iz of zLines) {
@@ -3784,16 +3992,17 @@ function updateCamera(dt) {
 const mm = $('minimap').getContext('2d');
 function drawMinimap() {
   const focus0 = driving ? currentCar.group.position : playerPerson.group.position;
-  const ox = focus0.x > 380 ? COUNTRY2_OX : 0;
+  const ox = regionOx(focus0.x);
+  const isWater = ox === WATER_CX, oz = isWater ? WATER_CZ : 0;
   const range = ox ? 132 : WORLD;
-  const roadSet = ox ? [-60, 0, 60] : ROADS;
+  const roadSet = isWater ? [-90, -30, 30, 90] : ox ? [-60, 0, 60] : ROADS;
   const S = 160, scale = S / (range * 2 + 10);
   const pxX = x => (x - ox + range + 5) * scale;
-  const pxZ = z => (z + range + 5) * scale;
+  const pxZ = z => (z - oz + range + 5) * scale;
   mm.clearRect(0, 0, S, S);
-  mm.fillStyle = ox ? '#8a7a52' : '#3d5a2e'; mm.fillRect(0, 0, S, S);
+  mm.fillStyle = isWater ? '#1d5a6e' : ox ? '#8a7a52' : '#3d5a2e'; mm.fillRect(0, 0, S, S);
   mm.fillStyle = '#55585c';
-  for (const r of roadSet) { mm.fillRect(pxX(r + ox) - 3, 0, 6, S); mm.fillRect(0, pxZ(r) - 3, S, 6); }
+  for (const r of roadSet) { mm.fillRect(pxX(r + ox) - 3, 0, 6, S); mm.fillRect(0, pxZ(r + oz) - 3, S, 6); }
   mm.fillStyle = '#8a7a63';
   for (const h of houseBounds) { if (h.destroyed) continue; mm.fillRect(pxX(h.minX), pxZ(h.minZ), Math.max(2, (h.maxX - h.minX) * scale), Math.max(2, (h.maxZ - h.minZ) * scale)); }
   mm.fillStyle = '#d8d8d8';
@@ -3812,6 +4021,10 @@ function drawMinimap() {
 
 /* ---------- HUD ---------- */
 function updateHUD(fwdSpeed) {
+  if (started && !waterWelcomed && regionOx((driving ? currentCar : playerPerson).group.position.x) === WATER_CX) {
+    waterWelcomed = true;
+    showMsg('🌊 Welcome to the Water City — a whole city on the ocean! ⛽ Gas station on the platform, dock on the south-west pier!', 4200);
+  }
   if (driving) {
     $('speedVal').textContent = Math.round(Math.abs(fwdSpeed) * 3.6);
     $('gearVal').textContent = fwdSpeed < -0.4 ? 'R' : 'D';
