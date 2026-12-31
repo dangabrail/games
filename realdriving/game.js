@@ -653,7 +653,7 @@ const CAR_TYPES = {
   pickup: { label: 'Pickup truck', len: 5.1, wid: 1.95, h: 1.8, cabinH: 0.8, accel: 6.5, maxSpeed: 34, grip: 7.5 },
   van:    { label: 'Van', len: 4.9, wid: 1.95, h: 2.05, cabinH: 1.15, accel: 5.5, maxSpeed: 30, grip: 7 },
   taxi:   { label: 'Taxi', len: 4.6, wid: 1.85, h: 1.45, cabinH: 0.62, accel: 8, maxSpeed: 36, grip: 9 },
-  police: { label: 'Police car', len: 4.7, wid: 1.9, h: 1.5, cabinH: 0.62, accel: 10, maxSpeed: 44, grip: 10 },
+  police: { label: 'Police car', len: 4.7, wid: 1.9, h: 1.5, cabinH: 0.62, accel: 16, maxSpeed: 62, grip: 10 }, // super fast cruisers
   plane: { label: 'Airplane', len: 12, wid: 13, h: 3, cabinH: 0, accel: 10, maxSpeed: 65, grip: 0 },
   offroad: { label: 'Off-Road 4x4', len: 4.3, wid: 1.9, h: 2.0, cabinH: 0.55, accel: 9, maxSpeed: 36, grip: 9, offroadSpeed: 0.95, offroadDrag: 0.35 },
   boat: { label: 'Speedboat', len: 7.5, wid: 2.6, h: 1.8, cabinH: 0, accel: 15, maxSpeed: 38, grip: 6 },
@@ -989,20 +989,69 @@ for (const bx of [-60, 0, 60]) for (const bz of [-60, 0, 60]) {
 }
 /* every police car in the neighbourhood (parked cruiser + patrolling cruiser) */
 const policeCars = [...parkedCars, ...trafficCars].filter(c => c.type === 'police');
-let wanted = 0, escapeT = 0;
+let wanted = 0, escapeT = 0, catchRisk = 0, lastReinforceAt = -99;
+function spawnPoliceReinforcements(n) {
+  if (policeCars.length >= 12) return 0;
+  const now = performance.now() / 1000;
+  if (now - lastReinforceAt < 2) return 0; // don't flood on repeated contact in the same bump
+  lastReinforceAt = now;
+  n = Math.min(n, 12 - policeCars.length);
+  const tp = driving ? currentCar.group.position : playerPerson.group.position;
+  const ox = tp.x > 380 ? COUNTRY2_OX : 0;
+  const xLines = ox ? [-60, 0, 60].map(r => ox + r) : ROADS;
+  const zLines = ox ? [-60, 0, 60] : ROADS;
+  const cands = [];
+  for (const ix of xLines) for (const iz of zLines) {
+    const d = Math.hypot(ix - tp.x, iz - tp.z);
+    if (d >= 42 && d <= 95) cands.push({ x: ix, z: iz, d });
+  }
+  cands.sort((a, b) => Math.abs(a.d - 68) - Math.abs(b.d - 68));
+  const spots = [];
+  for (const c of cands) {
+    if (spots.length >= n) break;
+    if (spots.every(s => Math.hypot(s.x - c.x, s.z - c.z) > 14)) spots.push(c);
+  }
+  while (spots.length < n) { // near the map edge: fall back to a ring around you
+    const a = rand(0, Math.PI * 2), r = rand(52, 85);
+    spots.push({ x: clamp(tp.x + Math.sin(a) * r, ox ? ox - 115 : -238, ox ? ox + 115 : 238), z: clamp(tp.z + Math.cos(a) * r, ox ? -115 : -238, ox ? 115 : 238) });
+  }
+  let made = 0;
+  for (const s of spots) {
+    const heading = Math.atan2(tp.x - s.x, tp.z - s.z);
+    const cop = spawnCar('police', 0xe8e8e8, s.x, s.z, heading);
+    cop.fuel = 100; cop.chasing = true; cop.reinforcement = true;
+    trafficCars.push(cop); policeCars.push(cop); allVehicles.push(cop);
+    const p = makePerson(0x1f2a44, 0x181c24); // an officer rides along
+    p.group.position.copy(cop.group.position); p.group.visible = false; scene.add(p.group);
+    const off = { ...p, car: cop, state: 'inCar', walkPhase: 0 };
+    cop.officer = off; officers.push(off);
+    made++;
+  }
+  return made;
+}
 function triggerPoliceChase() {
-  if (wanted > 0) return;
+  const wasWanted = wanted > 0;
   wanted = 1; escapeT = 0;
   for (const c of policeCars) if (!(driving && c === currentCar) && !c.exploded) c.chasing = true; // wrecks stay put
-  showMsg('🚓 You hit a police car — they\'re coming after you! Outrun them!', 3000);
+  const made = spawnPoliceReinforcements(wasWanted ? 2 : 6); // hit a cop and a whole TON of them come
+  showMsg(wasWanted
+    ? (made ? '🚓 MORE police are coming for you!' : '🚓 The police are still after you!')
+    : '🚓 You hit a police car — a ton of police cars are coming! Outrun them!', 3000);
   noiseBurst(0.4, 0.2, 1600); // siren-ish chirp
 }
 function clearPoliceChase(lost) {
-  wanted = 0; escapeT = 0;
+  wanted = 0; escapeT = 0; catchRisk = 0;
   for (const c of policeCars) {
     if (!c.chasing) continue;
     c.chasing = false;
-    if (c.loop) { // patrolling cruiser: head for its nearest loop waypoint
+    if (!c.loop) { // reinforcement cruiser: settle into a normal patrol loop around the nearest block
+      const ox2 = c.group.position.x > 380 ? COUNTRY2_OX : 0;
+      const centres = ox2 ? [-60, 0, 60] : [-180, -120, -60, 0, 60, 120, 180];
+      const nearC = v => centres.reduce((b, cc) => Math.abs(cc - v) < Math.abs(b - v) ? cc : b, centres[0]);
+      c.loop = loopWaypoints(ox2 + nearC(c.group.position.x - ox2), nearC(c.group.position.z), true);
+      c.speed = rand(8, 12);
+    }
+    { // head for its nearest loop waypoint
       let best = 0, bestD = 1e9;
       c.loop.forEach((w, i) => { const d = Math.hypot(w.x - c.group.position.x, w.z - c.group.position.z); if (d < bestD) { bestD = d; best = i; } });
       c.wpIndex = best + 1;
@@ -1562,7 +1611,7 @@ let jailLight = null;
   jail.position.set(150, 0, -185); scene.add(jail);
   jailLight = new THREE.PointLight(0xffd9a0, 0, 18, 1.5);
   jailLight.position.set(150, 3.4, -185); scene.add(jailLight);
-  houseBounds.push({ minX: 139, maxX: 161, minZ: -192, maxZ: -178 });
+  houseBounds.push({ minX: 139, maxX: 161, minZ: -192, maxZ: -178, jail: true });
   houseColliders.push({ minX: 139, maxX: 145.4, minZ: -178.33, maxZ: -177.67, name: 'the jail' });
   houseColliders.push({ minX: 146.6, maxX: 161, minZ: -178.33, maxZ: -177.67, name: 'the jail' });
   houseColliders.push({ minX: 138.67, maxX: 139.33, minZ: -192, maxZ: -178, name: 'the jail' });
@@ -2075,6 +2124,7 @@ function updateFoot(dt) {
     showMsg('🏃 You escaped from jail! The police are coming — keep moving!', 3200);
     wanted = 1;
     for (const c of policeCars) if (!c.exploded && !(driving && currentCar === c)) c.chasing = true;
+    spawnPoliceReinforcements(3); // escaping brings even more of them
   }
   // nearest pick-up-able prop (garbage can / cone / hydrant) for J
   nearPickable = null;
@@ -2127,8 +2177,8 @@ function updatePoliceChase(car, dt, t) {
   }
   car.heading = angleLerp(car.heading, desired, 1 - Math.exp(-3 * dt));
   const nfx = Math.sin(car.heading), nfz = Math.cos(car.heading);
-  let sp = 27;
-  if (dist < 16) sp = Math.max(0, (dist - 4) * 1.5);
+  let sp = clamp(dist * 1.5, 0, 44); // SUPER fast when closing in from far away, easing off right at your bumper
+  if (dist < 16) sp = Math.max(0, (dist - 4) * 2.2);
   if (car._slowT > 0) { car._slowT -= dt; sp *= 0.25; }
   // don't plough through innocent traffic
   for (const other of [...parkedCars, ...trafficCars]) {
@@ -2137,8 +2187,8 @@ function updatePoliceChase(car, dt, t) {
     const ahead = ox * nfx + oz * nfz, lat = ox * nfz - oz * nfx;
     if (ahead > 0 && ahead < 5.5 && Math.abs(lat) < 2.1) { sp = Math.min(sp, other === currentCar && driving ? sp : 6); }
   }
-  pos.x = clamp(pos.x + nfx * sp * dt, -WORLD + 1.5, WORLD - 1.5);
-  pos.z = clamp(pos.z + nfz * sp * dt, -WORLD + 1.5, WORLD - 1.5);
+  pos.x += nfx * sp * dt; pos.z += nfz * sp * dt;
+  clampToCountry(pos);
   collideHouses(pos, { x: 0, z: 0 }, 1.7, [{ dx: 0, dz: 0 }]); // police cars bounce off houses too
   resolveCircle(pos, 1.1, 'obstacle');
   car.group.rotation.y = car.heading;
@@ -2325,9 +2375,17 @@ function updateTraffic(dt, t) {
       nearest = Math.min(nearest, Math.hypot(c.group.position.x - focus.x, c.group.position.z - focus.z));
     }
     escapeT = nearest > 55 ? escapeT + dt : 0;
+    // red catch-risk gauge: how close the nearest chasing cruiser is to getting you
+    let nearestChase = 1e9;
+    for (const c of policeCars) {
+      if (!c.chasing || (driving && c === currentCar)) continue;
+      nearestChase = Math.min(nearestChase, Math.hypot(c.group.position.x - focus.x, c.group.position.z - focus.z));
+    }
+    catchRisk = nearestChase >= 1e9 ? 0 : clamp((62 - nearestChase) / 62, 0, 1);
+    if (nearestChase > 55) catchRisk = Math.min(catchRisk, 0.12 * clamp(1 - escapeT / 6, 0, 1)); // pulling away: gauge drains as you escape
     if (escapeT > 6) clearPoliceChase(true);
     else for (const c of policeCars) if (c.chasing) updatePoliceChase(c, dt, t);
-  }
+  } else catchRisk = 0;
   for (const car of trafficCars) {
     if (car.chasing || car.exploded || car._arrestParked) continue;
     const wps = car.loop;
@@ -2403,7 +2461,7 @@ function breakJailWindow() {
   const jp = jailWindow.pos.clone(); jp.y = 1.5;
   sparks(jp, 30);
   noiseBurst(0.3, 0.4, 3000); thump(0.4);
-  showMsg('💥 Window smashed — climb out and RUN! (south)', 2800);
+  showMsg('💥 Bars blown/broken — climb out and RUN! (south)', 2800);
 }
 function sendToJail() {
   if (jailWindow && jailWindow.broken) {
@@ -2673,15 +2731,22 @@ function explodeBombAt(p) {
   for (const ped of pedestrians) {
     if (ped.knocked <= 0 && Math.hypot(ped.group.position.x - p.x, ped.group.position.z - p.z) < 6) ped.knocked = 2.5;
   }
+  // bomb inside the jail / at the barred window: blow the bars out and escape (it must not kill you — the cell is tiny!)
+  let jailEscapeBlast = false;
+  if (jailWindow && !jailWindow.broken && p.x > 137 && p.x < 163 && p.z > -194 && p.z < -176) {
+    jailEscapeBlast = true;
+    breakJailWindow();
+  }
   // caught in your own blast (or standing next to someone else's) = YOU LOST
   const pp = driving ? currentCar.group.position : playerPerson.group.position;
   const pd = Math.hypot(pp.x - p.x, pp.z - p.z);
-  if (pd < 7 && gameOverTimer <= 0 && $('gameover').classList.contains('hidden')) {
+  if (!jailEscapeBlast && pd < 7 && gameOverTimer <= 0 && $('gameover').classList.contains('hidden')) {
     gameOverTimer = 0.7;
     gameOverReason = '💥 You were caught in the explosion!';
   }
   if (pd < 18) shake = Math.max(shake, 0.8);
   showMsg('💥 BOOM!', 1600);
+  if (jailEscapeBlast) showMsg('💥 You blew the jail bars out — climb out and RUN! (south)', 3000);
   blastHousesAt(p, 6); // houses within the blast are completely blown up (its message shows last)
 }
 function updateBombs(dt) {
@@ -2709,7 +2774,11 @@ function updateBombs(dt) {
         }
       }
       if (!struck && b.obj.position.y < 4) {
-        struck = houseBounds.some(hb => !hb.destroyed && b.obj.position.x > hb.minX && b.obj.position.x < hb.maxX && b.obj.position.z > hb.minZ && b.obj.position.z < hb.maxZ);
+        struck = houseBounds.some(hb => !hb.destroyed && !hb.jail && b.obj.position.x > hb.minX && b.obj.position.x < hb.maxX && b.obj.position.z > hb.minZ && b.obj.position.z < hb.maxZ);
+      }
+      if (!struck && jailWindow && !jailWindow.broken && b.obj.position.y < 3.2) {
+        // jail bars: a bomb hitting the barred window blows it open
+        struck = Math.hypot(jailWindow.pos.x - b.obj.position.x, jailWindow.pos.z - b.obj.position.z) < 1.3;
       }
       if (struck) { explodeBombAt(b.obj.position.clone()); scene.remove(b.obj); bombs.splice(i, 1); continue; }
     } else {
@@ -3322,6 +3391,10 @@ function updatePrompt() {
     text = nearDoor.doorManual ? 'Press G to close the front door 🚪' : 'Press G to open the front door 🚪';
   } else if (nearPickable) {
     text = `Press J to pick up the ${nearPickable.kind}`;
+  } else if (!driving && playerPerson.group.position.x > 139 && playerPerson.group.position.x < 161 && playerPerson.group.position.z > -192 && playerPerson.group.position.z < -178) {
+    text = (jailWindow && jailWindow.broken)
+      ? '🏃 The bars are out — climb out the window (south) and RUN!'
+      : '🚔 You\'re in jail! Smash the barred window with F (4 hits) — or throw a bomb (B) at it 💣';
   } else if (insideHouse) {
     text = '🏠 You\'re inside — mind the furniture!';
   } else if (nearCar) {
@@ -3428,13 +3501,18 @@ function updateCamera(dt) {
     if (speedAbs > 4) camYawOff = lerp(camYawOff, 0, dt * 0.8);
   } else {
     const gp = playerPerson.group.position;
-    const dist = camMode === 1 ? 11 : (insideHouse ? 3.4 : 6.2);
+    // in jail: camera sits BEHIND you at head height inside the cell (not up on the roof looking down)
+    const inJail = gp.x > 139 && gp.x < 161 && gp.z > -192 && gp.z < -178;
+    const dist = camMode === 1 ? 11 : (insideHouse || inJail) ? 3.2 : 6.2;
     const back = new THREE.Vector3(Math.sin(camYaw), 0, Math.cos(camYaw));
     const desired = gp.clone().addScaledVector(back, -dist);
-    desired.y = insideHouse ? gp.y + 2.1 : gp.y + 2.6 + camPitch * 4; // stay under the ceiling indoors
+    desired.y = (insideHouse || inJail) ? gp.y + 1.9 : gp.y + 2.6 + camPitch * 4; // stay under the ceiling indoors / in the cell
     desired.x = clamp(desired.x, -WORLD - 4, WORLD + 4);
     desired.z = clamp(desired.z, -WORLD - 4, WORLD + 4);
-    if (insideHouse) {
+    if (inJail) {
+      desired.x = clamp(desired.x, 139.5, 160.5);
+      desired.z = clamp(desired.z, -191.5, -178.5);
+    } else if (insideHouse) {
       // keep the camera inside the room with you
       const b = insideHouse.bounds;
       desired.x = clamp(desired.x, b.minX + 0.45, b.maxX - 0.45);
@@ -3508,6 +3586,14 @@ function updateHUD(fwdSpeed) {
   $('fuelFill').style.width = fv + '%';
   $('fuelFill').style.background = fv <= 20 ? '#e5484d' : '#e8a33a';
   $('fuelPct').textContent = Math.round(fv) + '%';
+  const showRisk = driving && wanted > 0;
+  $('wantedWrap').classList.toggle('hidden', !showRisk);
+  if (showRisk) {
+    const pct = Math.round(catchRisk * 100);
+    $('wantedFill').style.width = pct + '%';
+    $('wantedFill').style.background = pct >= 80 ? '#ff1744' : pct >= 45 ? '#ff2d2d' : '#ff7a3c';
+    $('wantedPct').textContent = pct + '%' + (pct >= 90 ? ' — CATCHING YOU!' : pct >= 60 ? ' — almost caught!' : pct >= 25 ? ' — closing in!' : ' — losing them…');
+  }
   $('bombVal').textContent = '💣'.repeat(Math.floor(bombStock + 1e-6)) + (bombStock < 5 ? ' ⏳' : '');
   $('engineBtn').textContent = currentCar.engineOn ? '⏻ Engine: ON' : '⏻ Engine: OFF';
   $('engineBtn').style.opacity = driving ? '1' : '0.55';

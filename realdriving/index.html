@@ -36,6 +36,8 @@
         <div id="damageBar"><div id="damageFill"></div></div>
         <label style="margin-top:5px">Fuel <span id="fuelPct">100%</span></label>
         <div id="fuelBar"><div id="fuelFill"></div></div>
+        <div id="wantedWrap" class="hidden"><label style="margin-top:5px">🚓 Until the police catch you <span id="wantedPct">0%</span></label>
+          <div id="wantedBar"><div id="wantedFill"></div></div></div>
         <label style="margin-top:5px">Bombs <span id="bombVal">💣💣💣💣💣</span></label>
         <div id="carName">Everyday sedan</div>
       </div>
@@ -78,9 +80,9 @@
         <li><b>T / ⏻ button</b> — turn your engine on/off. Engine off = no throttle, no fuel burn, no engine sound (in the airplane you'll glide down).</li>
         <li><b>🛻 Tow truck (button or N)</b> — run out of fuel (or just stuck)? The tow truck drives to you, winches your car onto its flatbed and hauls it to the nearest gas station, tank refilled. With no fuel you can't even reverse — braking still works.</li>
         <li><b>👋 Car drivers</b> — parked cars have drivers sitting in them. Steal one (E) and the driver jumps out, throws their arms up ("Hey! That was my car!") and walks away as a pedestrian.</li>
-        <li><b>🚔 Police on foot & jail</b> — when a chasing police car gets right up close, an officer gets out and runs at you: "POLICE ARE ARRESTING YOU" — sprint away (Shift, 8.2 m/s vs their 6.4) before the meter fills or you're hauled off to jail. In jail, smash the barred window with F (4 hits) and climb out — but the police will be coming again!</li>
+        <li><b>🚔 Police on foot & jail</b> — when a chasing police car gets right up close, an officer gets out and runs at you: "POLICE ARE ARRESTING YOU" — sprint away (Shift, 8.2 m/s vs their 6.4) before the meter fills or you're hauled off to jail. In jail (camera sits behind you in the cell), smash the barred window with F (4 hits) — or throw a bomb (B) at the bars/window to blow them out — then climb out and run; even more police will come!</li>
         <li><b>G</b> — at a front door on foot, press G to open/close it and walk in. You start in the driveway of the house with the HOME sign — get out and walk straight in.</li>
-        <li><b>Police</b> — hit a police car and they come after you. Outrun them (get 55m away for 6 seconds) or reset to lose them.</li>
+        <li><b>Police</b> — hit a police car and a TON of police cars come after you (hit another and even more arrive). While driving, the red 🚓 gauge shows how close the nearest cruiser is to catching you — it drains as you pull away. Outrun them (get 55m away for 6 seconds) or reset to lose them.</li>
         <li><b>💥 100% damage</b> — you get 5 seconds of fire and beeping to GET OUT (E) before the car explodes. Repair a wreck on foot by holding R.</li>
         <li><b>✈️ Airport</b> — far east of town (past the last road). Walk/drive to the runway, press E at the airplane, W = throttle, A/D = turn, S = slow down, SPACE = take off (on the ground) / land (in the air) — press again to cancel. The camera stays behind your airplane. Autopilot holds cruise speed and altitude hands-off — you just steer with A/D. Fly east across the ocean to the other country (sand, terracotta houses), land on its runway, and fly the orange airplane back home.</li>
         <li><b>⛽ Fuel</b> — your tank drains as you drive/fly. Stop at a gas station (canopy + pumps, in the neighbourhood blocks) and it refills while you're stopped there. Running dry means coasting to a stop — the ↺ reset gives you emergency fuel.</li>
@@ -121,11 +123,11 @@
       </ul>
       <p class="nonitro">No nitro. No weapons. Just the street.</p>
       <button id="playBtn" type="button">Start driving</button>
-      <p class="version">Version <span id="version">0.19.0</span></p>
+      <p class="version">Version <span id="version">0.20.0</span></p>
     </div>
   </div>
 </div>
-<script type="module" src="game.js?v=52"></script>
+<script type="module" src="game.js?v=53"></script>
 <script>
   fetch('../VERSION?t=' + Date.now(), { cache: 'no-store' })
     .then(function (r) { return r.text(); })
