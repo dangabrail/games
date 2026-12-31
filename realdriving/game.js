@@ -1159,8 +1159,8 @@ function makePalm(x, z) {
   const rockMats = [0x9aa0a4, 0x8a8d90, 0xa8a29a].map(c => new THREE.MeshStandardMaterial({ map: dirtTex, color: c, roughness: 1 }));
   const snowMat = new THREE.MeshStandardMaterial({ color: 0xf4f7fa, roughness: 0.9 });
   for (let x = -178; x <= 178; x += rand(24, 34)) {
-    if (Math.abs(x - 45) < 30) continue; // the PASS: clear gap through the range
-    const h = rand(24, 42), r = rand(17, 27), z = -174 + rand(-5, 5);
+    if (Math.abs(x - 45) < 48) continue; // the PASS: wide clear gap so no cone base can encroach on the road
+    const h = rand(24, 42), r = rand(17, 27), z = -188 + rand(-5, 5); // peaks sit north of the coast road, rising from the sea
     const cone = new THREE.Mesh(new THREE.ConeGeometry(r, h, 7), pick(rockMats));
     cone.position.set(x, h / 2 - 1, z); cone.rotation.y = rand(0, 3); scene.add(cone);
     const cap = new THREE.Mesh(new THREE.ConeGeometry(r * 0.36, h * 0.34, 7), snowMat);
@@ -1169,8 +1169,8 @@ function makePalm(x, z) {
   }
   const hillMat = new THREE.MeshStandardMaterial({ color: 0x6b7a5a, roughness: 1 });
   for (let x = -170; x <= 170; x += rand(26, 36)) {
-    if (Math.abs(x - 45) < 26) continue; // pass corridor stays clear of foothills too
-    const h = rand(9, 16), r = rand(10, 16), z = -158 + rand(-4, 4);
+    if (Math.abs(x - 45) < 40) continue; // pass corridor stays clear of foothills too
+    const h = rand(9, 16), r = rand(10, 16), z = -168 + rand(-3, 3); // north of the coast road, never on it
     const cone = new THREE.Mesh(new THREE.ConeGeometry(r, h, 8), hillMat);
     cone.position.set(x, h / 2 - 1, z); scene.add(cone);
     if (Math.random() < 0.6) circleColliders.push({ x, z, r: r * 0.7, name: 'a hill' });
@@ -1331,7 +1331,7 @@ let beachFoam = null;
   // far backdrop peaks (beyond the hedge, for depth in the fog)
   const farMat = new THREE.MeshStandardMaterial({ color: 0x7d8aa0, roughness: 1 });
   for (let x = -200; x <= 200; x += rand(34, 48)) {
-    if (Math.abs(x - 45) < 42) continue; // pass vista stays open
+    if (Math.abs(x - 45) < 55) continue; // pass vista stays open
     const h = rand(38, 58), r = rand(24, 36);
     const cone = new THREE.Mesh(new THREE.ConeGeometry(r, h, 7), farMat);
     cone.position.set(x, h / 2 - 2, -198 + rand(-6, 6)); scene.add(cone);
@@ -1339,8 +1339,8 @@ let beachFoam = null;
   // scree boulders scattered at the mountain bases
   const screeMat = new THREE.MeshStandardMaterial({ map: dirtTex, color: 0x9a9da2, roughness: 1 });
   for (let i = 0; i < 26; i++) {
-    const sx = rand(-175, 175), sz = rand(-168, -156), sr = rand(0.8, 2.4);
-    if (Math.abs(sx - 45) < 18) continue; // keep boulders off the pass road
+    const sx = rand(-175, 175), sz = rand(-172, -162), sr = rand(0.8, 2.4);
+    if (Math.abs(sx - 45) < 24) continue; // keep boulders off the pass road and the coast road
     const rock = new THREE.Mesh(new THREE.SphereGeometry(sr, 9, 7), screeMat);
     rock.scale.y = 0.55; rock.position.set(sx, sr * 0.32, sz); rock.rotation.y = rand(0, 3);
     rock.castShadow = true; scene.add(rock);
@@ -1355,7 +1355,7 @@ let beachFoam = null;
 /* ---------- mountain PASS: a clear dirt road through the range to a summit overlook ---------- */
 {
   const passMat = new THREE.MeshStandardMaterial({ map: dirtTex, color: 0xa88a5e, roughness: 1 });
-  const segP = (x1, z1, x2, z2, w = 6) => {
+  const segP = (x1, z1, x2, z2, w = 7) => {
     const len = Math.hypot(x2 - x1, z2 - z1);
     const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.06, len), passMat);
     m.position.set((x1 + x2) / 2, 0.03, (z1 + z2) / 2);
@@ -1371,6 +1371,19 @@ let beachFoam = null;
   const pad = new THREE.Mesh(new THREE.CircleGeometry(9, 20), passMat);
   pad.rotation.x = -Math.PI / 2; pad.position.set(45, 0.04, -198); pad.receiveShadow = true; scene.add(pad);
   makeSign(38, -160, 0, '#7a5a34', 'PASS');
+  makeSign(37, -143, 0, '#7a5a34', 'PASS');
+  // orange-topped guideposts lining the pass road so you can follow it through
+  const postMat = new THREE.MeshStandardMaterial({ color: 0xe8e6df, roughness: 0.8 });
+  const tipMat = new THREE.MeshStandardMaterial({ color: 0xe0671e, emissive: 0x883300, emissiveIntensity: 0.5, roughness: 0.6 });
+  for (const [gx, gz] of [[44, -138], [54, -154], [40, -168], [47, -182], [45, -198]]) {
+    for (const sx of [-4.8, 4.8]) {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 1.3, 7), postMat);
+      post.position.set(gx + sx, 0.65, gz); post.castShadow = true; scene.add(post);
+      const tip = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), tipMat);
+      tip.position.set(gx + sx, 1.38, gz); scene.add(tip);
+      circleColliders.push({ x: gx + sx, z: gz, r: 0.3, name: 'a pass guidepost' });
+    }
+  }
 }
 
 /* ---------- people ---------- */
