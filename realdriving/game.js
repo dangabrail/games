@@ -995,19 +995,17 @@ function spawnPatrolCop(bx, bz) {
   return cop;
 }
 for (const [bx, bz] of [
-  [0, 0], [-180, -180], [-120, -120], [-180, -60], [-60, -180], [120, -180], [180, -120], [180, -180],
-  [-180, 0], [-120, 60], [-60, 120], [0, -120], [120, 60], [180, 120], [-120, -60], [0, 180],
-  [60, 120], [-180, 180], [180, 180], [-60, -120],
+  [0, 0], [-180, -180], [-120, -120], [120, -180], [-180, 60], [180, 180], [0, 180],
 ]) spawnPatrolCop(bx, bz);
 /* every police car in the neighbourhood (parked cruiser + patrolling cruiser) */
 const policeCars = [...parkedCars, ...trafficCars].filter(c => c.type === 'police');
 let wanted = 0, escapeT = 0, catchRisk = 0, lastReinforceAt = -99;
 function spawnPoliceReinforcements(n) {
-  if (policeCars.length >= 36) return 0;
+  if (policeCars.length >= 16) return 0;
   const now = performance.now() / 1000;
   if (now - lastReinforceAt < 2) return 0; // don't flood on repeated contact in the same bump
   lastReinforceAt = now;
-  n = Math.min(n, 36 - policeCars.length);
+  n = Math.min(n, 16 - policeCars.length);
   const tp = driving ? currentCar.group.position : playerPerson.group.position;
   const ox = tp.x > 380 ? COUNTRY2_OX : 0;
   const xLines = ox ? [-60, 0, 60].map(r => ox + r) : ROADS;
@@ -1045,10 +1043,10 @@ function triggerPoliceChase() {
   const wasWanted = wanted > 0;
   wanted = 1; escapeT = 0;
   for (const c of policeCars) if (!(driving && c === currentCar) && !c.exploded) c.chasing = true; // wrecks stay put
-  const made = spawnPoliceReinforcements(wasWanted ? 2 : 6); // hit a cop and a whole TON of them come
+  const made = spawnPoliceReinforcements(wasWanted ? 1 : 3); // hit a cop and more of them come (but not an army)
   showMsg(wasWanted
     ? (made ? '🚓 MORE police are coming for you!' : '🚓 The police are still after you!')
-    : '🚓 You hit a police car — a ton of police cars are coming! Outrun them!', 3000);
+    : '🚓 You hit a police car — more police cars are coming! Outrun them!', 3000);
   noiseBurst(0.4, 0.2, 1600); // siren-ish chirp
 }
 function clearPoliceChase(lost) {
@@ -1216,7 +1214,7 @@ const c2Lots = [];
     }
   }
   // roaming police cruisers in country 2 too
-  for (const [bx, bz] of [[-60, -60], [60, 0], [0, 60], [-60, 60]]) {
+  for (const [bx, bz] of [[-60, -60], [0, 60]]) {
     const wps = loopWaypoints(OX + bx, bz, Math.random() < 0.5);
     const cop = spawnCar('police', 0xe8e8e8, 0, 0, 0);
     const t = Math.random();
@@ -2144,6 +2142,14 @@ function updateFoot(dt) {
     const d = Math.hypot(gp.x - c.group.position.x, gp.z - c.group.position.z);
     if (d < bestD) { bestD = d; nearCar = c; }
   }
+  // a STOPPED police cruiser (e.g. its officer got out and is chasing you on foot, slowly) can be stolen!
+  for (const c of trafficCars) {
+    if (c.type !== 'police' || c.exploded) continue;
+    const spd = c._arrestParked ? 0 : (c.chasing ? (c._chaseSpeed || 0) : (c.loop ? c.speed : 0));
+    if (spd > 2) continue;
+    const d = Math.hypot(gp.x - c.group.position.x, gp.z - c.group.position.z);
+    if (d < bestD) { bestD = d; nearCar = c; }
+  }
   // nearest front door + are we inside a house?
   nearDoor = null; insideHouse = null;
   for (const h of houseLots) {
@@ -2158,7 +2164,7 @@ function updateFoot(dt) {
     showMsg('🏃 You escaped from jail! The police are coming — keep moving!', 3200);
     wanted = 1;
     for (const c of policeCars) if (!c.exploded && !(driving && currentCar === c)) c.chasing = true;
-    spawnPoliceReinforcements(3); // escaping brings even more of them
+    spawnPoliceReinforcements(2); // escaping brings more of them
   }
   // nearest pick-up-able prop (garbage can / cone / hydrant) for J
   nearPickable = null;
@@ -2423,7 +2429,7 @@ function updateTraffic(dt, t) {
     else for (const c of policeCars) if (c.chasing) updatePoliceChase(c, dt, t);
   } else catchRisk = 0;
   for (const car of trafficCars) {
-    if (car.chasing || car.exploded || car._arrestParked) continue;
+    if (car.chasing || car.exploded || car._arrestParked || (driving && car === currentCar)) continue; // never drive the player's (stolen) car itself
     const wps = car.loop;
     const target = wps[car.wpIndex % wps.length];
     const pos = car.group.position;
@@ -2526,7 +2532,9 @@ function updateOfficers(dt) {
       gp.copy(car.group.position); gp.y = car.group.position.y;
       if (wanted > 0 && !car.exploded && !(driving && currentCar === car) && !ppInJail) {
         const d = Math.hypot(pp.x - car.group.position.x, pp.z - car.group.position.z);
-        if (d < 7) {
+        // dumb officers: they only notice you when you're really close, and even then they take a moment to react
+        off._notice = d < 4.5 ? (off._notice || 0) + dt : 0;
+        if (off._notice > 0.6) {
           off.state = 'chase';
           const rightO = new THREE.Vector3(Math.cos(car.heading), 0, -Math.sin(car.heading));
           gp.copy(car.group.position).addScaledVector(rightO, -2.3); gp.y = 0; clampToCountry(gp); pushOutOfJail(gp, 0.8);
@@ -2542,9 +2550,9 @@ function updateOfficers(dt) {
       if (ppInJail) { off.state = 'return'; continue; } // they can't follow you into jail — back to the car OUTSIDE
       const dx = pp.x - gp.x, dz = pp.z - gp.z;
       const dist = Math.hypot(dx, dz);
-      if (dist > 26 || (driving && dist > 14)) { off.state = 'return'; continue; }
+      if (dist > 13 || (driving && dist > 9)) { off.state = 'return'; continue; } // dumb: give up quickly
       if (dist > 0.7) {
-        gp.x += dx / dist * 6.4 * dt; gp.z += dz / dist * 6.4 * dt;
+        gp.x += dx / dist * 4.1 * dt; gp.z += dz / dist * 4.1 * dt; // dumb/slow: barely faster than a walk, no match for a sprint
         off.group.rotation.y = Math.atan2(dx, dz);
         off.walkPhase += dt * 11;
       }
@@ -2552,8 +2560,8 @@ function updateOfficers(dt) {
       resolveCircle(gp, 0.42, 'obstacle');
       clampToCountry(gp);
       if (ppInJail) pushOutOfJail(gp, 0.8);
-      if (!driving && dist < 1.7 && !ppInJail) {
-        arrestT = Math.min(1, arrestT + dt * 1.15);
+      if (!driving && dist < 1.25 && !ppInJail) {
+        arrestT = Math.min(1, arrestT + dt * 0.65);
         nearOfficer = true;
         off.armL.rotation.x = -1.25; off.armR.rotation.x = -1.25; // reaching to grab you
       }
@@ -2568,7 +2576,7 @@ function updateOfficers(dt) {
         if (wanted > 0 && !(driving && currentCar === off.car) && !ppInJail) car.chasing = true;
         continue;
       }
-      gp.x += dx / dist * 4.8 * dt; gp.z += dz / dist * 4.8 * dt;
+      gp.x += dx / dist * 3.6 * dt; gp.z += dz / dist * 3.6 * dt;
       off.group.rotation.y = Math.atan2(dx, dz);
       off.walkPhase += dt * 9;
       collideHouses(gp, { x: 0, dz: 0 }, 0.35, [{ dx: 0, dz: 0 }]);
@@ -2833,6 +2841,96 @@ function updateBombs(dt) {
     const s = scorches[i]; s.age += dt;
     if (s.age > 25) s.mesh.material.opacity = 0.75 * clamp(1 - (s.age - 25) / 10, 0, 1);
     if (s.age > 35) { scene.remove(s.mesh); scorches.splice(i, 1); }
+  }
+}
+
+/* ---------- U: machine gun — hold U to fire (in a car or on foot) ---------- */
+const bullets = [];
+let gunCooldown = 0, gunMsgShown = false;
+const bulletGeo = new THREE.CylinderGeometry(0.05, 0.05, 0.75, 5);
+const bulletMat = new THREE.MeshStandardMaterial({ color: 0xffd27a, emissive: 0xffb340, emissiveIntensity: 2.2 });
+{ // little gun in your right hand (visible on foot)
+  const gunDark = new THREE.MeshStandardMaterial({ color: 0x1c1e22, roughness: 0.6, metalness: 0.4 });
+  playerPerson.armR.add(box(0.09, 0.13, 0.55, gunDark, 0, -0.68, 0.22, false));
+}
+function fireBulletOnce() {
+  let origin, dir, inherit = null;
+  if (driving) {
+    const car = currentCar;
+    const fwd = new THREE.Vector3(Math.sin(car.heading), 0, Math.cos(car.heading));
+    origin = car.group.position.clone().addScaledVector(fwd, (car.spec.len || 4.5) / 2 + 1.1);
+    origin.y = car.group.position.y + (car.isPlane ? 1.5 : 1.0);
+    dir = fwd.clone();
+    if (car.isPlane) { dir.y = clamp((car.vy || 0) / 40, -0.3, 0.3); inherit = fwd.clone().multiplyScalar(car._flySpeed || 0); }
+    else inherit = car.vel.clone().multiplyScalar(0.6);
+  } else {
+    const gp = playerPerson.group.position, ry = playerPerson.group.rotation.y;
+    dir = new THREE.Vector3(Math.sin(ry), 0, Math.cos(ry));
+    origin = gp.clone().addScaledVector(dir, 0.75); origin.y = gp.y + 1.32;
+    playerPerson.armR.rotation.x = -1.5; // arm raised, aiming forward
+  }
+  dir.x += rand(-0.014, 0.014); dir.z += rand(-0.014, 0.014); dir.y += rand(-0.008, 0.014);
+  dir.normalize();
+  const mesh = new THREE.Mesh(bulletGeo, bulletMat);
+  mesh.position.copy(origin);
+  mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+  scene.add(mesh);
+  const vel = dir.clone().multiplyScalar(95);
+  if (inherit) vel.add(inherit);
+  bullets.push({ obj: mesh, vel, life: 1.4, fromCar: driving ? currentCar : null });
+  puff(origin, 0xffcf7a, 0.32, 0.1, dir.clone().multiplyScalar(2));
+  noiseBurst(0.07, 0.16, 2400);
+  shake = Math.max(shake, 0.06);
+  if (!gunMsgShown) { gunMsgShown = true; showMsg('🔫 Machine gun — hold U to keep firing!', 1400); }
+}
+function bulletHitAt(bp, fromCar) {
+  for (const v of allVehicles) {
+    if (v === fromCar || v.exploded) continue;
+    const vp = v.group.position;
+    const rad = ((v.spec.len || 4.5) + (v.spec.wid || 1.9)) * 0.36;
+    if (Math.hypot(vp.x - bp.x, vp.z - bp.z) < rad && Math.abs(bp.y - (vp.y + 1)) < 1.9) {
+      v.damage = clamp((v.damage || 0) + 4, 0, 100);
+      sparks(bp.clone(), 8);
+      if (v.type === 'police') triggerPoliceChase();
+      if (v.driver) ejectDriver(v); // shooter through the window: driver bails out!
+      return true;
+    }
+  }
+  for (const ped of pedestrians) {
+    if (ped.dead || ped.state === 'inCar') continue;
+    const gp = ped.group.position;
+    if (Math.hypot(gp.x - bp.x, gp.z - bp.z) < 0.9 && bp.y < gp.y + 2.2) { ped.knocked = 2.5; sparks(bp.clone(), 6); return true; }
+  }
+  for (const off of officers) {
+    if (off.state === 'inCar') continue;
+    const gp = off.group.position;
+    if (Math.hypot(gp.x - bp.x, gp.z - bp.z) < 0.9 && bp.y < gp.y + 2.2) {
+      off.state = 'return'; off._notice = 0; sparks(bp.clone(), 6); // dumb officers: shot at = retreat to their car
+      return true;
+    }
+  }
+  if (bp.y < 4.5 && houseBounds.some(hb => !hb.destroyed && bp.x > hb.minX - 0.2 && bp.x < hb.maxX + 0.2 && bp.z > hb.minZ - 0.2 && bp.z < hb.maxZ + 0.2)) {
+    sparks(bp.clone(), 6); return true;
+  }
+  for (const c of circleColliders) {
+    if (c.disabled) continue;
+    if (Math.hypot(c.x - bp.x, c.z - bp.z) < c.r + 0.25 && bp.y < 3.2) { sparks(bp.clone(), 5); return true; }
+  }
+  return false;
+}
+function updateMachineGun(dt) {
+  gunCooldown -= dt;
+  if (started && keys['KeyU'] && gunCooldown <= 0) { fireBulletOnce(); gunCooldown = 0.11; }
+  for (let i = bullets.length - 1; i >= 0; i--) {
+    const b = bullets[i];
+    b.life -= dt;
+    let dead = b.life <= 0;
+    for (let s = 0; s < 3 && !dead; s++) {
+      b.obj.position.addScaledVector(b.vel, dt / 3);
+      if (b.obj.position.y <= 0.06) { puff(b.obj.position.clone(), 0xb8a888, 0.4, 0.35, new THREE.Vector3(0, 1, 0)); dead = true; break; }
+      if (bulletHitAt(b.obj.position, b.fromCar)) { dead = true; break; }
+    }
+    if (dead) { scene.remove(b.obj); bullets.splice(i, 1); }
   }
 }
 
@@ -3459,6 +3557,19 @@ function toggleCar() {
     currentCar.heading = currentCar.group.rotation.y;
     currentCar.engineOn = true; // key turns, engine starts
     ejectDriver(currentCar); // if someone was sitting in it, they bail out as a pedestrian
+    if (currentCar.type === 'police') {
+      // stealing a cruiser: dump its officer on foot beside it (dumb officers won't catch you anyway)
+      currentCar.chasing = false; currentCar._arrestParked = false; currentCar._chaseSpeed = 0;
+      const off = currentCar.officer;
+      if (off && off.state === 'inCar') {
+        const rightO = new THREE.Vector3(Math.cos(currentCar.heading), 0, -Math.sin(currentCar.heading));
+        off.group.position.copy(currentCar.group.position).addScaledVector(rightO, -2.3);
+        off.group.position.y = 0; clampToCountry(off.group.position); pushOutOfJail(off.group.position, 0.8);
+        off.group.rotation.y = currentCar.heading;
+        off.state = 'chase'; off.group.visible = true; off._notice = 0;
+        setTimeout(() => showMsg('🚓 You stole the police car! The officer is left standing there!', 2200), 900);
+      }
+    }
     currentCar._evacT = 0; currentCar._evacTick = 99;
     if (currentCar.isPlane) {
       currentCar.throttle = 0; currentCar.vy = 0; currentCar._flySpeed = 0;
@@ -3728,6 +3839,7 @@ window.addEventListener('keydown', e => {
   if (e.code === 'KeyM') toggleMute();
   if (e.code === 'KeyN') requestTow();
   if (e.code === 'KeyT') toggleEngine();
+  if (e.code === 'KeyU' && !gunMsgShown) { gunMsgShown = true; showMsg('🔫 Machine gun — hold U to fire!', 1200); }
   if (e.code === 'KeyV') {
     weatherIdx = (weatherIdx + 1) % WEATHERS.length;
     applyWeather();
@@ -3760,7 +3872,7 @@ canvas.addEventListener('pointercancel', () => { dragging = false; });
 
 /* touch buttons */
 const touchMap = { left: 'KeyA', right: 'KeyD', gas: 'KeyW', brake: 'KeyS' };
-const touchActions = { bombF: 'KeyB', bombB: 'KeyQ', punch: 'KeyF', door: 'KeyG', pickup: 'KeyJ', space: 'Space', run: 'ShiftLeft', horn: 'KeyH' };
+const touchActions = { bombF: 'KeyB', bombB: 'KeyQ', punch: 'KeyF', door: 'KeyG', pickup: 'KeyJ', space: 'Space', run: 'ShiftLeft', horn: 'KeyH', gun: 'KeyU' };
 document.querySelectorAll('#touch button[data-tk]').forEach(btn => {
   const tk = btn.dataset.tk;
   const on = e => {
@@ -3769,7 +3881,7 @@ document.querySelectorAll('#touch button[data-tk]').forEach(btn => {
     else if (touchActions[tk]) {
       const code = touchActions[tk];
       window.dispatchEvent(new KeyboardEvent('keydown', { code, key: code, bubbles: true }));
-      if (tk !== 'space' && tk !== 'run') setTimeout(() => window.dispatchEvent(new KeyboardEvent('keyup', { code, key: code, bubbles: true })), 120);
+      if (tk !== 'space' && tk !== 'run' && tk !== 'gun') setTimeout(() => window.dispatchEvent(new KeyboardEvent('keyup', { code, key: code, bubbles: true })), 120); // gun/space/run stay held until finger lifts
     } else keys[touchMap[tk]] = true;
   };
   const off = e => {
@@ -3855,6 +3967,7 @@ function loop(now) {
     try { updateHouseDoors(dt); } catch (e) { if (!window.__houseErr) { window.__houseErr = 1; console.error('house update failed', e); } }
     try { updateExplosions(dt); } catch (e) { if (!window.__boomErr) { window.__boomErr = 1; console.error('explosion update failed', e); } }
     try { updateBombs(dt); } catch (e) { if (!window.__bombErr) { window.__bombErr = 1; console.error('bomb update failed', e); } }
+    try { updateMachineGun(dt); } catch (e) { if (!window.__gunErr) { window.__gunErr = 1; console.error('machine gun update failed', e); } }
     try { updateEvacuation(dt); } catch (e) { if (!window.__evacErr) { window.__evacErr = 1; console.error('evacuation update failed', e); } }
     try { updatePickables(dt); } catch (e) { if (!window.__pickErr) { window.__pickErr = 1; console.error('pickable update failed', e); } }
     try { updateTow(dt); } catch (e) { if (!window.__towErr) { window.__towErr = 1; console.error('tow update failed', e); } }
