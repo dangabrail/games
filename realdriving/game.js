@@ -1588,6 +1588,15 @@ let beachFoam = null;
 /* ---------- JAIL at (150,-185): smash the barred window (F x4) to escape ---------- */
 let jailWindow = null;
 let jailLight = null;
+const JAIL_RECT = { minX: 139, maxX: 161, minZ: -192, maxZ: -178 };
+function posInJail(p) { return p.x > JAIL_RECT.minX && p.x < JAIL_RECT.maxX && p.z > JAIL_RECT.minZ && p.z < JAIL_RECT.maxZ; }
+function pushOutOfJail(pos, m = 1.6) { // police cars/officers are never allowed inside the jail walls
+  if (!posInJail(pos)) return;
+  const dW = pos.x - JAIL_RECT.minX, dE = JAIL_RECT.maxX - pos.x, dN = pos.z - JAIL_RECT.minZ, dS = JAIL_RECT.maxZ - pos.z;
+  const mn = Math.min(dW, dE, dN, dS);
+  if (mn === dW) pos.x = JAIL_RECT.minX - m; else if (mn === dE) pos.x = JAIL_RECT.maxX + m;
+  else if (mn === dN) pos.z = JAIL_RECT.minZ - m; else pos.z = JAIL_RECT.maxZ + m;
+}
 {
   const brickMat = new THREE.MeshStandardMaterial({ map: dirtTex, color: 0xa88a7a, roughness: 0.95 });
   const barMat = new THREE.MeshStandardMaterial({ color: 0x3a3f46, roughness: 0.45, metalness: 0.6 });
@@ -1636,7 +1645,7 @@ let jailLight = null;
   jail.position.set(150, 0, -185); scene.add(jail);
   jailLight = new THREE.PointLight(0xffd9a0, 0, 18, 1.5);
   jailLight.position.set(150, 3.4, -185); scene.add(jailLight);
-  houseBounds.push({ minX: 139, maxX: 161, minZ: -192, maxZ: -178, jail: true });
+  houseBounds.push({ ...JAIL_RECT, jail: true });
   houseColliders.push({ minX: 139, maxX: 145.4, minZ: -178.33, maxZ: -177.67, name: 'the jail' });
   houseColliders.push({ minX: 146.6, maxX: 161, minZ: -178.33, maxZ: -177.67, name: 'the jail' });
   houseColliders.push({ minX: 138.67, maxX: 139.33, minZ: -192, maxZ: -178, name: 'the jail' });
@@ -2188,6 +2197,7 @@ function updatePoliceChase(car, dt, t) {
   if (driving && car === currentCar) return;
   const pos = car.group.position;
   const tp = driving ? currentCar.group.position : playerPerson.group.position;
+  if (posInJail(tp)) { car._chaseSpeed = 0; flashPolice(car, t); return; } // you're locked up: cruisers wait OUTSIDE the jail
   const dx = tp.x - pos.x, dz = tp.z - pos.z;
   const dist = Math.hypot(dx, dz);
   let desired = Math.atan2(dx, dz);
@@ -2216,6 +2226,7 @@ function updatePoliceChase(car, dt, t) {
   clampToCountry(pos);
   collideHouses(pos, { x: 0, z: 0 }, 1.7, [{ dx: 0, dz: 0 }]); // police cars bounce off houses too
   resolveCircle(pos, 1.1, 'obstacle');
+  pushOutOfJail(pos); // hard rule: no police car ever gets inside the jail
   car.group.rotation.y = car.heading;
   car._chaseSpeed = sp;
   car._spin = (car._spin || 0) + sp * dt / 0.34;
@@ -2502,21 +2513,23 @@ function sendToJail() {
     if (wanted > 0 && !(driving && currentCar === off.car)) off.car.chasing = true;
   }
   hornSound();
-  showMsg("🚔 YOU'RE IN JAIL! Smash the barred window with F (4 hits) to escape!", 4200);
+  arrestT = 0;
+  showMsg("🚔 YOU'RE IN JAIL! The police wait OUTSIDE — smash the barred window with F (4 hits) or bomb it to escape!", 4200);
 }
 function updateOfficers(dt) {
   const pp = driving ? currentCar.group.position : playerPerson.group.position;
+  const ppInJail = !driving && posInJail(pp); // while you're locked up, no officer may come in after you
   let nearOfficer = false;
   for (const off of officers) {
     const car = off.car, gp = off.group.position;
     if (off.state === 'inCar') {
       gp.copy(car.group.position); gp.y = car.group.position.y;
-      if (wanted > 0 && !car.exploded && !(driving && currentCar === car)) {
+      if (wanted > 0 && !car.exploded && !(driving && currentCar === car) && !ppInJail) {
         const d = Math.hypot(pp.x - car.group.position.x, pp.z - car.group.position.z);
         if (d < 7) {
           off.state = 'chase';
           const rightO = new THREE.Vector3(Math.cos(car.heading), 0, -Math.sin(car.heading));
-          gp.copy(car.group.position).addScaledVector(rightO, -2.3); gp.y = 0; clampToCountry(gp);
+          gp.copy(car.group.position).addScaledVector(rightO, -2.3); gp.y = 0; clampToCountry(gp); pushOutOfJail(gp, 0.8);
           off.group.visible = true;
           car._arrestParked = true; car.chasing = false; car.vel.set(0, 0, 0);
           showMsg('🚔 An officer is after you — RUN! (Shift)', 2200);
@@ -2526,6 +2539,7 @@ function updateOfficers(dt) {
       continue;
     }
     if (off.state === 'chase') {
+      if (ppInJail) { off.state = 'return'; continue; } // they can't follow you into jail — back to the car OUTSIDE
       const dx = pp.x - gp.x, dz = pp.z - gp.z;
       const dist = Math.hypot(dx, dz);
       if (dist > 26 || (driving && dist > 14)) { off.state = 'return'; continue; }
@@ -2537,7 +2551,8 @@ function updateOfficers(dt) {
       collideHouses(gp, { x: 0, z: 0 }, 0.35, [{ dx: 0, dz: 0 }]);
       resolveCircle(gp, 0.42, 'obstacle');
       clampToCountry(gp);
-      if (!driving && dist < 1.7) {
+      if (ppInJail) pushOutOfJail(gp, 0.8);
+      if (!driving && dist < 1.7 && !ppInJail) {
         arrestT = Math.min(1, arrestT + dt * 1.15);
         nearOfficer = true;
         off.armL.rotation.x = -1.25; off.armR.rotation.x = -1.25; // reaching to grab you
@@ -2550,15 +2565,16 @@ function updateOfficers(dt) {
       if (dist < 2.6) {
         off.state = 'inCar'; off.group.visible = false;
         car._arrestParked = false;
-        if (wanted > 0 && !(driving && currentCar === off.car)) car.chasing = true;
+        if (wanted > 0 && !(driving && currentCar === off.car) && !ppInJail) car.chasing = true;
         continue;
       }
       gp.x += dx / dist * 4.8 * dt; gp.z += dz / dist * 4.8 * dt;
       off.group.rotation.y = Math.atan2(dx, dz);
       off.walkPhase += dt * 9;
-      collideHouses(gp, { x: 0, z: 0 }, 0.35, [{ dx: 0, dz: 0 }]);
+      collideHouses(gp, { x: 0, dz: 0 }, 0.35, [{ dx: 0, dz: 0 }]);
       resolveCircle(gp, 0.42, 'obstacle');
       clampToCountry(gp);
+      if (ppInJail) pushOutOfJail(gp, 0.8);
     }
   }
   for (const off of officers) {
