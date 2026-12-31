@@ -92,7 +92,7 @@
         <li><b>Shift</b> — run while walking.</li>
         <li><b>C</b> — change camera (chase / far / hood).</li>
         <li><b>Drag mouse</b> or <b>← →</b> on foot — look around.</li>
-        <li><b>H</b> horn · <b>R</b> repair your car while parked on foot · <b>M</b> mute · <b>U</b> machine gun — hold U to fire tracers straight ahead (from your car or on foot). Bullets dent cars (+4% each; shoot a car to 100% and it blows!), knock pedestrians and officers over, and spark off houses. Shooting a police car brings the chase — and drivers bail out of shot cars!</li>
+        <li><b>H</b> horn · <b>R</b> repair your car while parked on foot · <b>M</b> mute · <b>U</b> machine gun — hold U to fire tracers straight ahead (from your car or on foot). Bullets dent cars (+4% each; shoot a car to 100% and it blows!), knock pedestrians over, KILL police officers outright when you shoot them on foot (they stay down — their cruiser is yours to steal!), and spark off houses. Shooting a police car brings the chase — and drivers bail out of shot cars!</li>
       </ul>
       <p>Drive like it's real: brake for corners, watch for traffic, and don't hit the houses — crashes damage your car, make smoke, and slow you down. Grass and dirt slow you right down too. <b>There is no nitro.</b></p>
       <button id="helpClose" type="button">Back to driving</button>
@@ -123,11 +123,11 @@
       </ul>
       <p class="nonitro">No nitro. No weapons. Just the street.</p>
       <button id="playBtn" type="button">Start driving</button>
-      <p class="version">Version <span id="version">0.23.0</span></p>
+      <p class="version">Version <span id="version">0.23.1</span></p>
     </div>
   </div>
 </div>
-<script type="module" src="game.js?v=57"></script>
+<script type="module" src="game.js?v=58"></script>
 <script>
   fetch('../VERSION?t=' + Date.now(), { cache: 'no-store' })
     .then(function (r) { return r.text(); })

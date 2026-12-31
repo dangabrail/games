@@ -2514,7 +2514,7 @@ function sendToJail() {
   playerPerson.group.rotation.y = -0.78;
   personVelY = 0; grounded = true;
   for (const off of officers) {
-    off.state = 'inCar'; off.group.visible = false;
+    off.dead = false; off.state = 'inCar'; off.group.visible = false; off.group.rotation.x = 0;
     off.car._arrestParked = false;
     if (wanted > 0 && !(driving && currentCar === off.car)) off.car.chasing = true;
   }
@@ -2528,6 +2528,10 @@ function updateOfficers(dt) {
   let nearOfficer = false;
   for (const off of officers) {
     const car = off.car, gp = off.group.position;
+    if (off.dead) { // shot officers stay down for good (until respawn/jail reset)
+      off.group.rotation.x = lerp(off.group.rotation.x, Math.PI / 2, 1 - Math.exp(-8 * dt));
+      continue;
+    }
     if (off.state === 'inCar') {
       gp.copy(car.group.position); gp.y = car.group.position.y;
       if (wanted > 0 && !car.exploded && !(driving && currentCar === car) && !ppInJail) {
@@ -2586,7 +2590,7 @@ function updateOfficers(dt) {
     }
   }
   for (const off of officers) {
-    if (off.state === 'inCar') continue;
+    if (off.state === 'inCar' || off.dead) continue;
     const sw = Math.sin(off.walkPhase || 0) * 0.7;
     if (!(off.state === 'chase' && arrestT > 0.05)) {
       off.armL.rotation.x = -sw * 0.7; off.armR.rotation.x = sw * 0.7;
@@ -2902,10 +2906,11 @@ function bulletHitAt(bp, fromCar) {
     if (Math.hypot(gp.x - bp.x, gp.z - bp.z) < 0.9 && bp.y < gp.y + 2.2) { ped.knocked = 2.5; sparks(bp.clone(), 6); return true; }
   }
   for (const off of officers) {
-    if (off.state === 'inCar') continue;
+    if (off.state === 'inCar' || off.dead) continue;
     const gp = off.group.position;
     if (Math.hypot(gp.x - bp.x, gp.z - bp.z) < 0.9 && bp.y < gp.y + 2.2) {
-      off.state = 'return'; off._notice = 0; sparks(bp.clone(), 6); // dumb officers: shot at = retreat to their car
+      off.dead = true; off.state = 'dead'; off._notice = 0; sparks(bp.clone(), 10); // shot officer DIES and stays down
+      showMsg('💀 Police officer down!', 1600);
       return true;
     }
   }
@@ -3213,6 +3218,7 @@ function respawnAtHome() {
   camMode = 0; camYaw = HOME_SPAWN.heading; camYawOff = 0; camFrontYaw = HOME_SPAWN.heading;
   clearPoliceChase(false);
   for (const ped of pedestrians) { ped.dead = false; ped.knocked = 0; ped.group.rotation.x = 0; }
+  for (const off of officers) { off.dead = false; off.state = 'inCar'; off.group.visible = false; off.group.rotation.x = 0; off.car._arrestParked = false; }
   $('gameover').classList.add('hidden');
   showMsg('🏠 Back home in your driveway — fresh start!', 2400);
   canvas.focus();
@@ -3386,7 +3392,7 @@ function driveTowTruckToward(truck, target, dt, maxSpeed, slowAtEnd = true, excl
     if (ahead > 0 && ahead < 10 && Math.abs(lat) < 2.1) speedCap = Math.min(speedCap, clamp((ahead - 3.5) * 1.5, 0, maxSpeed));
   };
   for (const ped of pedestrians) { if (!ped.dead && ped.state !== 'inCar') stopForPed(ped.group.position.x, ped.group.position.z); }
-  for (const off of officers) { if (off.state !== 'inCar') stopForPed(off.group.position.x, off.group.position.z); }
+  for (const off of officers) { if (off.state !== 'inCar' && !off.dead) stopForPed(off.group.position.x, off.group.position.z); }
   if (!driving) stopForPed(playerPerson.group.position.x, playerPerson.group.position.z);
   // steer gently away from whichever side the obstacle is on; dead ahead = slow almost to a stop
   let bias = 0;
