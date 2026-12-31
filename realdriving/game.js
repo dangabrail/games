@@ -3025,12 +3025,67 @@ function spawnTowTruck(x, z, heading) {
 function bedWorld(truck) {
   return new THREE.Vector3(0, 1.35, -3.2).applyAxisAngle(new THREE.Vector3(0, 1, 0), truck.heading).add(truck.group.position);
 }
-function driveTowTruckToward(truck, target, dt, maxSpeed) {
+function driveTowTruckToward(truck, target, dt, maxSpeed, slowAtEnd = true, excludeCar = null, state = null) {
   const pos = truck.group.position;
   const dx = target.x - pos.x, dz = target.z - pos.z;
   const dist = Math.hypot(dx, dz);
-  truck.heading = angleLerp(truck.heading, Math.atan2(dx, dz), 1 - Math.exp(-2.2 * dt));
-  const sp = Math.min(maxSpeed, Math.max(2.5, dist * 0.9));
+  // stuck detection: if we're barely moving, reverse out for a moment then try again
+  if (state) {
+    if ((truck._spd || 0) < 0.8 && dist > 3) state._stuckT = (state._stuckT || 0) + dt; else state._stuckT = 0;
+    if (state._stuckT > 2.5 && !state._unstick) { state._unstick = 1.3; state._stuckT = 0; }
+    if (state._unstick > 0) {
+      state._unstick -= dt;
+      pos.x -= Math.sin(truck.heading) * 4 * dt;
+      pos.z -= Math.cos(truck.heading) * 4 * dt;
+      pos.y = 0;
+      truck.group.rotation.y = truck.heading;
+      for (const w of truck.wheels) w.rotation.x -= 4 * dt / 0.52;
+      collideHouses(pos, { x: 0, z: 0 }, 1.8, [{ dx: 0, dz: 0 }]);
+      resolveCircle(pos, 1.5, 'obstacle');
+      clampToCountry(pos); pos.y = 0;
+      return dist;
+    }
+  }
+  let desired = Math.atan2(dx, dz);
+  const fwdX = Math.sin(truck.heading), fwdZ = Math.cos(truck.heading);
+  // obstacle avoidance: probe ahead and steer around whatever is in the way
+  {
+    const probeX = pos.x + fwdX * 7, probeZ = pos.z + fwdZ * 7;
+    let obs = null, obsD = 1e9;
+    for (const b of houseBounds) {
+      if (b.destroyed) continue;
+      if (probeX > b.minX - 1.2 && probeX < b.maxX + 1.2 && probeZ > b.minZ - 1.2 && probeZ < b.maxZ + 1.2) {
+        const cx = clamp(probeX, b.minX, b.maxX), cz = clamp(probeZ, b.minZ, b.maxZ);
+        const dd = Math.hypot(probeX - cx, probeZ - cz);
+        if (dd < obsD) { obsD = dd; obs = { x: cx, z: cz }; }
+      }
+    }
+    if (!obs) for (const c of circleColliders) {
+      if (c.disabled) continue;
+      const dd = Math.hypot(probeX - c.x, probeZ - c.z) - c.r;
+      if (dd < obsD) { obsD = dd; obs = c; }
+    }
+    if (obs && obsD < 2.2) {
+      const cross = fwdX * (obs.z - pos.z) - fwdZ * (obs.x - pos.x);
+      desired += cross > 0 ? -0.85 : 0.85;
+    }
+  }
+  truck.heading = angleLerp(truck.heading, desired, 1 - Math.exp(-2.6 * dt));
+  let sp = slowAtEnd ? Math.min(maxSpeed, Math.max(2.5, dist * 0.9)) : maxSpeed;
+  const adiff = Math.abs(((desired - truck.heading + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
+  sp *= clamp(1 - adiff * 0.4, 0.35, 1); // slow for sharp turns
+  // stop for vehicles / pedestrians right ahead (not the car we're towing to)
+  for (const v of allVehicles) {
+    if (v === excludeCar || v.exploded) continue;
+    const vx = v.group.position.x - pos.x, vz = v.group.position.z - pos.z;
+    const aheadV = vx * Math.sin(truck.heading) + vz * Math.cos(truck.heading);
+    if (aheadV > 0 && aheadV < 7 && Math.abs(vx * Math.cos(truck.heading) - vz * Math.sin(truck.heading)) < 2.6) { sp = 0; break; }
+  }
+  if (sp > 0 && !driving) {
+    const px3 = playerPerson.group.position.x - pos.x, pz3 = playerPerson.group.position.z - pos.z;
+    const aheadP = px3 * Math.sin(truck.heading) + pz3 * Math.cos(truck.heading);
+    if (aheadP > 0 && aheadP < 5 && Math.abs(px3 * Math.cos(truck.heading) - pz3 * Math.sin(truck.heading)) < 1.8) sp = 0;
+  }
   truck._spd = lerp(truck._spd || 0, sp, 1 - Math.exp(-2 * dt));
   pos.x += Math.sin(truck.heading) * truck._spd * dt;
   pos.z += Math.cos(truck.heading) * truck._spd * dt;
@@ -3065,7 +3120,11 @@ function requestTow() {
   const fwd = new THREE.Vector3(Math.sin(car.heading), 0, Math.cos(car.heading));
   const spawnPos = car.group.position.clone().addScaledVector(fwd, -16); spawnPos.y = 0; clampToCountry(spawnPos);
   const truck = spawnTowTruck(spawnPos.x, spawnPos.z, car.heading);
-  towing = { truck, car, phase: 'arrive', station: best, attachT: 0, drivingToStation: false, route: towRoute(truck.group.position, { x: best.x + 2, z: best.z + 4 }), wp: 0, haulT: 0 };
+  const hitchPos0 = car.group.position.clone().addScaledVector(fwd, -7.5);
+  const approachPos = hitchPos0.clone().addScaledVector(fwd, -7);
+  const arriveRoute = towRoute(truck.group.position, { x: approachPos.x, z: approachPos.z });
+  arriveRoute.push({ x: hitchPos0.x, z: hitchPos0.z });
+  towing = { truck, car, phase: 'arrive', station: best, attachT: 0, drivingToStation: false, route: towRoute(truck.group.position, { x: best.x + 2, z: best.z + 4 }), wp: 0, haulT: 0, arriveRoute, wpA: 0 };
   if (driving) { driving = false; playerPerson.group.visible = false; car.engineOn = false; }
   car.vel.set(0, 0, 0);
   showMsg('🛻 Tow truck requested — hang tight!', 2200);
@@ -3082,8 +3141,11 @@ function updateTow(dt) {
     const fwdC = new THREE.Vector3(Math.sin(car.heading), 0, Math.cos(car.heading));
     const hitch = car.group.position.clone().addScaledVector(fwdC, -7.5); hitch.y = 0;
     if (T.arriveT > 25) { truck.group.position.copy(hitch); truck.heading = car.heading; truck.group.rotation.y = truck.heading; truck._spd = 0; } // stuck behind a house? just roll up
-    const d = driveTowTruckToward(truck, hitch, dt, 13);
-    if (d < 1.2) { T.phase = 'haul'; T.attachT = 0; thump(0.3); showMsg('🛻 Hooking up your car...', 1500); }
+    const isLastA = T.wpA >= T.arriveRoute.length - 1;
+    const wpApt = T.arriveRoute[Math.min(T.wpA, T.arriveRoute.length - 1)];
+    const d = driveTowTruckToward(truck, wpApt, dt, 13, isLastA, car, T);
+    if (d < 4.5 && !isLastA) T.wpA++;
+    if (isLastA && d < 1.2) { T.phase = 'haul'; T.attachT = 0; thump(0.3); showMsg('🛻 Hooking up your car...', 1500); }
   } else if (T.phase === 'haul') {
     T.attachT += dt;
     car.group.position.lerp(bedWorld(truck), 1 - Math.exp(-3 * dt));
@@ -3096,7 +3158,7 @@ function updateTow(dt) {
       const dest = T.route[T.route.length - 1];
       if (T.haulT > 25) { truck.group.position.set(dest.x, 0, dest.z); truck._spd = 0; T.wp = T.route.length - 1; } // stuck? just roll in
       const wp = T.route[Math.min(T.wp, T.route.length - 1)];
-      const d = driveTowTruckToward(truck, wp, dt, 19);
+      const d = driveTowTruckToward(truck, wp, dt, 19, T.wp >= T.route.length - 1, car, T);
       car.group.position.copy(bedWorld(truck));
       car.heading = truck.heading; car.group.rotation.y = truck.heading;
       if (d < 4.5 && T.wp < T.route.length - 1) T.wp++;
