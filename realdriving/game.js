@@ -3189,76 +3189,130 @@ function spawnTowTruck(x, z, heading) {
 function bedWorld(truck) {
   return new THREE.Vector3(0, 1.35, -3.2).applyAxisAngle(new THREE.Vector3(0, 1, 0), truck.heading).add(truck.group.position);
 }
+function towSamplePoints(truck) { // the flatbed is ~11m long: collide with the WHOLE footprint, not just the centre
+  const hx = Math.sin(truck.heading), hz = Math.cos(truck.heading), rx = hz, rz = -hx;
+  const pts = [];
+  for (const a of [-4.6, 0, 4.8]) for (const b of [-1, 1]) pts.push({ dx: hx * a + rx * b, dz: hz * a + rz * b });
+  return pts;
+}
+function towCollide(truck) {
+  const pos = truck.group.position;
+  collideHouses(pos, { x: 0, z: 0 }, 0.5, towSamplePoints(truck));
+  for (const s of towSamplePoints(truck)) {
+    for (const c of circleColliders) {
+      if (c.disabled) continue;
+      const px = pos.x + s.dx, pz = pos.z + s.dz;
+      const dx = px - c.x, dz = pz - c.z, min = c.r + 0.9, d2 = dx * dx + dz * dz;
+      if (d2 < min * min && d2 > 0.0001) { const d = Math.sqrt(d2); pos.x += (c.x + dx / d * min) - px; pos.z += (c.z + dz / d * min) - pz; }
+    }
+  }
+  clampToCountry(pos); pos.y = 0;
+}
 function driveTowTruckToward(truck, target, dt, maxSpeed, slowAtEnd = true, excludeCar = null, state = null) {
   const pos = truck.group.position;
   const dx = target.x - pos.x, dz = target.z - pos.z;
   const dist = Math.hypot(dx, dz);
-  // stuck detection: if we're barely moving, reverse out for a moment then try again
+  // stuck detection: barely moving with a clear road ahead? reverse out, then try again (never reverse into traffic)
   if (state) {
-    if ((truck._spd || 0) < 0.8 && dist > 3) state._stuckT = (state._stuckT || 0) + dt; else state._stuckT = 0;
-    if (state._stuckT > 2.5 && !state._unstick) { state._unstick = 1.3; state._stuckT = 0; }
+    const fx0 = Math.sin(truck.heading), fz0 = Math.cos(truck.heading), rx0 = fz0, rz0 = -fx0;
+    let blockedAhead = false;
+    for (const v of allVehicles) {
+      if (v === excludeCar || v.exploded || v.group.position.y > 2) continue;
+      const vx = v.group.position.x - pos.x, vz = v.group.position.z - pos.z;
+      const ah = vx * fx0 + vz * fz0, lt = vx * rx0 + vz * rz0;
+      if (ah > -2 && ah < 10 && Math.abs(lt) < 3.4) { blockedAhead = true; break; }
+    }
+    if (!blockedAhead && (truck._spd || 0) < 0.8 && dist > 3) state._stuckT = (state._stuckT || 0) + dt; else state._stuckT = 0;
+    if (state._stuckT > 2.5 && !state._unstick) { state._unstick = 1.1; state._stuckT = 0; }
     if (state._unstick > 0) {
-      state._unstick -= dt;
-      pos.x -= Math.sin(truck.heading) * 4 * dt;
-      pos.z -= Math.cos(truck.heading) * 4 * dt;
-      pos.y = 0;
-      truck.group.rotation.y = truck.heading;
-      for (const w of truck.wheels) w.rotation.x -= 4 * dt / 0.52;
-      collideHouses(pos, { x: 0, z: 0 }, 1.8, [{ dx: 0, dz: 0 }]);
-      resolveCircle(pos, 1.5, 'obstacle');
-      clampToCountry(pos); pos.y = 0;
-      return dist;
+      let blockedBehind = false;
+      for (const v of allVehicles) {
+        if (v === excludeCar || v.exploded || v.group.position.y > 2) continue;
+        const vx = v.group.position.x - pos.x, vz = v.group.position.z - pos.z;
+        const ah = vx * fx0 + vz * fz0, lt = vx * rx0 + vz * rz0;
+        if (ah > -9 && ah < 0 && Math.abs(lt) < 3.2) { blockedBehind = true; break; }
+      }
+      if (blockedBehind) state._unstick = 0; // someone's right behind us: just wait instead of reversing into them
+      else {
+        state._unstick -= dt;
+        pos.x -= fx0 * 3.2 * dt;
+        pos.z -= fz0 * 3.2 * dt;
+        pos.y = 0;
+        truck.group.rotation.y = truck.heading;
+        for (const w of truck.wheels) w.rotation.x -= 3.2 * dt / 0.52;
+        towCollide(truck);
+        return dist;
+      }
     }
   }
   let desired = Math.atan2(dx, dz);
   const fwdX = Math.sin(truck.heading), fwdZ = Math.cos(truck.heading);
-  // obstacle avoidance: probe ahead and steer around whatever is in the way
-  {
-    const probeX = pos.x + fwdX * 7, probeZ = pos.z + fwdZ * 7;
-    let obs = null, obsD = 1e9;
+  const rightX = fwdZ, rightZ = -fwdX;
+  let speedCap = maxSpeed;
+  let obsLat = 0, obsDist = 1e9;
+  // look ahead with SEVEN probes (centre + both sides, near + far): houses, street furniture
+  for (const [pd, pl] of [[5, 0], [9, 0], [13, 0], [9, -3], [9, 3], [13, -3], [13, 3]]) {
+    const px = pos.x + fwdX * pd + rightX * pl, pz = pos.z + fwdZ * pd + rightZ * pl;
+    let hit = false;
     for (const b of houseBounds) {
       if (b.destroyed) continue;
-      if (probeX > b.minX - 1.2 && probeX < b.maxX + 1.2 && probeZ > b.minZ - 1.2 && probeZ < b.maxZ + 1.2) {
-        const cx = clamp(probeX, b.minX, b.maxX), cz = clamp(probeZ, b.minZ, b.maxZ);
-        const dd = Math.hypot(probeX - cx, probeZ - cz);
-        if (dd < obsD) { obsD = dd; obs = { x: cx, z: cz }; }
-      }
+      if (px > b.minX - 2 && px < b.maxX + 2 && pz > b.minZ - 2 && pz < b.maxZ + 2) { hit = true; break; }
     }
-    if (!obs) for (const c of circleColliders) {
+    if (!hit) for (const c of circleColliders) {
       if (c.disabled) continue;
-      const dd = Math.hypot(probeX - c.x, probeZ - c.z) - c.r;
-      if (dd < obsD) { obsD = dd; obs = c; }
+      if (Math.hypot(px - c.x, pz - c.z) < c.r + 1.6) { hit = true; break; }
     }
-    if (obs && obsD < 2.2) {
-      const cross = fwdX * (obs.z - pos.z) - fwdZ * (obs.x - pos.x);
-      desired += cross > 0 ? -0.85 : 0.85;
-    }
+    if (hit && pd < obsDist) { obsDist = pd; obsLat = pl; }
   }
-  truck.heading = angleLerp(truck.heading, desired, 1 - Math.exp(-2.6 * dt));
-  let sp = slowAtEnd ? Math.min(maxSpeed, Math.max(2.5, dist * 0.9)) : maxSpeed;
-  const adiff = Math.abs(((desired - truck.heading + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
-  sp *= clamp(1 - adiff * 0.4, 0.35, 1); // slow for sharp turns
-  // stop for vehicles / pedestrians right ahead (not the car we're towing to)
+  // vehicles: follow at a safe gap behind same-direction traffic; ease around or stop for anything else
   for (const v of allVehicles) {
-    if (v === excludeCar || v.exploded) continue;
-    const vx = v.group.position.x - pos.x, vz = v.group.position.z - pos.z;
-    const aheadV = vx * Math.sin(truck.heading) + vz * Math.cos(truck.heading);
-    if (aheadV > 0 && aheadV < 7 && Math.abs(vx * Math.cos(truck.heading) - vz * Math.sin(truck.heading)) < 2.6) { sp = 0; break; }
+    if (v === excludeCar || v.exploded || v.group.position.y > 2) continue;
+    const vp = v.group.position;
+    const vx = vp.x - pos.x, vz = vp.z - pos.z;
+    const ahead = vx * fwdX + vz * fwdZ, lat = vx * rightX + vz * rightZ;
+    const vRad = ((v.spec.len || 4.5) + (v.spec.wid || 1.9)) * 0.36;
+    if (!(ahead > -vRad && ahead < 16 && Math.abs(lat) < 3.2 + vRad * 0.4)) continue;
+    const sameDir = Math.cos(((v.heading - truck.heading + Math.PI * 3) % (Math.PI * 2)) - Math.PI) > 0.6;
+    if (sameDir && ahead > 0) {
+      speedCap = Math.min(speedCap, clamp((ahead - vRad - 5) * 1.3, 0, maxSpeed)); // keep a safe following gap
+      if (Math.abs(lat) > 2.1 && ahead < 11 && ahead < obsDist) { obsDist = ahead; obsLat = lat; } // straddling our lane: nudge around
+    } else if (ahead > -2) {
+      if (ahead < 9 && Math.abs(lat) < 3.1 && ahead < obsDist) { obsDist = Math.max(ahead, 1); obsLat = lat; }
+      if (ahead < 5 && Math.abs(lat) < 2.5) speedCap = 0; // blocking us head-on/too close: stop and wait, don't plough in
+    }
   }
-  if (sp > 0 && !driving) {
-    const px3 = playerPerson.group.position.x - pos.x, pz3 = playerPerson.group.position.z - pos.z;
-    const aheadP = px3 * Math.sin(truck.heading) + pz3 * Math.cos(truck.heading);
-    if (aheadP > 0 && aheadP < 5 && Math.abs(px3 * Math.cos(truck.heading) - pz3 * Math.sin(truck.heading)) < 1.8) sp = 0;
+  // pedestrians (everyone on foot): slow right down well before them
+  const stopForPed = (px, pz) => {
+    const vx = px - pos.x, vz = pz - pos.z;
+    const ahead = vx * fwdX + vz * fwdZ, lat = vx * rightX + vz * rightZ;
+    if (ahead > 0 && ahead < 10 && Math.abs(lat) < 2.1) speedCap = Math.min(speedCap, clamp((ahead - 3.5) * 1.5, 0, maxSpeed));
+  };
+  for (const ped of pedestrians) { if (!ped.dead && ped.state !== 'inCar') stopForPed(ped.group.position.x, ped.group.position.z); }
+  for (const off of officers) { if (off.state !== 'inCar') stopForPed(off.group.position.x, off.group.position.z); }
+  if (!driving) stopForPed(playerPerson.group.position.x, playerPerson.group.position.z);
+  // steer gently away from whichever side the obstacle is on; dead ahead = slow almost to a stop
+  let bias = 0;
+  if (obsDist < 1e8) {
+    if (obsLat > 0.8) bias = -0.5; else if (obsLat < -0.8) bias = 0.5;
+    if (obsDist < 6) bias *= 1.5;
+    if (Math.abs(obsLat) <= 0.8) speedCap = Math.min(speedCap, clamp((obsDist - 4) * 1.3, 0, maxSpeed));
   }
-  truck._spd = lerp(truck._spd || 0, sp, 1 - Math.exp(-2 * dt));
+  desired += bias;
+  truck.heading = angleLerp(truck.heading, desired, 1 - Math.exp(-2.3 * dt));
+  let sp = slowAtEnd ? Math.min(speedCap, Math.max(2.5, dist * 0.9)) : speedCap;
+  const adiff = Math.abs(((desired - truck.heading + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
+  sp *= clamp(1 - adiff * 0.55, 0.25, 1); // slow right down for corners and avoidance swerves
+  if (bias !== 0) sp *= 0.65;
+  { // brake firmly, accelerate gently — it's carrying a whole car
+    const cur = truck._spd || 0;
+    truck._spd = lerp(cur, sp, 1 - Math.exp(-(sp < cur ? 3.4 : 1.1) * dt));
+  }
   pos.x += Math.sin(truck.heading) * truck._spd * dt;
   pos.z += Math.cos(truck.heading) * truck._spd * dt;
   pos.y = 0;
   truck.group.rotation.y = truck.heading;
   for (const w of truck.wheels) w.rotation.x += truck._spd * dt / 0.52;
-  collideHouses(pos, { x: 0, z: 0 }, 1.8, [{ dx: 0, dz: 0 }]);
-  resolveCircle(pos, 1.5, 'obstacle');
-  clampToCountry(pos); pos.y = 0;
+  towCollide(truck);
   return dist;
 }
 function towRoute(from, to) {
@@ -3274,7 +3328,17 @@ function towRoute(from, to) {
     return best;
   };
   const a = nearestTo(from), b = nearestTo(to);
-  return [a, { x: b.x, z: a.z }, b, { x: to.x, z: to.z }];
+  const raw = [a, { x: b.x, z: a.z }, b, { x: to.x, z: to.z }];
+  // drive on the correct side of the road (3.4m right of the centreline, like the traffic lanes)
+  // instead of down the middle into oncoming cars; the final point stays exact
+  let prev = { x: from.x, z: from.z };
+  return raw.map((p, i) => {
+    if (i === raw.length - 1) return p;
+    const dx = p.x - prev.x, dz = p.z - prev.z, L = Math.hypot(dx, dz) || 1;
+    const q = { x: p.x + (dz / L) * 3.4, z: p.z - (dx / L) * 3.4 }; // right vector = (hz, -hx)
+    prev = { x: p.x, z: p.z };
+    return q;
+  });
 }
 function requestTow() {
   if (towing) { showMsg('🛻 The tow truck is already on its way!'); return; }
@@ -3307,8 +3371,8 @@ function updateTow(dt) {
     if (T.arriveT > 25) { truck.group.position.copy(hitch); truck.heading = car.heading; truck.group.rotation.y = truck.heading; truck._spd = 0; } // stuck behind a house? just roll up
     const isLastA = T.wpA >= T.arriveRoute.length - 1;
     const wpApt = T.arriveRoute[Math.min(T.wpA, T.arriveRoute.length - 1)];
-    const d = driveTowTruckToward(truck, wpApt, dt, 13, isLastA, car, T);
-    if (d < 4.5 && !isLastA) T.wpA++;
+    const d = driveTowTruckToward(truck, wpApt, dt, 10.5, isLastA, car, T);
+    if (d < 3.2 && !isLastA) T.wpA++;
     if (isLastA && d < 1.2) { T.phase = 'haul'; T.attachT = 0; thump(0.3); showMsg('🛻 Hooking up your car...', 1500); }
   } else if (T.phase === 'haul') {
     T.attachT += dt;
@@ -3320,12 +3384,12 @@ function updateTow(dt) {
     if (T.drivingToStation) {
       T.haulT = (T.haulT || 0) + dt;
       const dest = T.route[T.route.length - 1];
-      if (T.haulT > 25) { truck.group.position.set(dest.x, 0, dest.z); truck._spd = 0; T.wp = T.route.length - 1; } // stuck? just roll in
+      if (T.haulT > 75) { truck.group.position.set(dest.x, 0, dest.z); truck._spd = 0; T.wp = T.route.length - 1; } // truly stuck after a minute+: just roll in
       const wp = T.route[Math.min(T.wp, T.route.length - 1)];
-      const d = driveTowTruckToward(truck, wp, dt, 19, T.wp >= T.route.length - 1, car, T);
+      const d = driveTowTruckToward(truck, wp, dt, 12, T.wp >= T.route.length - 1, car, T);
       car.group.position.copy(bedWorld(truck));
       car.heading = truck.heading; car.group.rotation.y = truck.heading;
-      if (d < 4.5 && T.wp < T.route.length - 1) T.wp++;
+      if (d < 3.2 && T.wp < T.route.length - 1) T.wp++;
       if (d < 3 && T.wp >= T.route.length - 1) T.phase = 'done';
     }
   } else if (T.phase === 'done') {
@@ -3344,9 +3408,10 @@ function updateTow(dt) {
       T.phase = 'leave'; T._leftAt = truck.group.position.clone();
     }
   } else if (T.phase === 'leave') {
+    T.leaveT = (T.leaveT || 0) + dt;
     const away = truck.group.position.clone().add(new THREE.Vector3(Math.sin(truck.heading), 0, Math.cos(truck.heading)).multiplyScalar(40));
-    driveTowTruckToward(truck, away, dt, 16);
-    if (truck.group.position.distanceTo(T._leftAt) > 45) { scene.remove(truck.group); towing = null; }
+    driveTowTruckToward(truck, away, dt, 12, false, car, T);
+    if (truck.group.position.distanceTo(T._leftAt) > 45 || T.leaveT > 25) { scene.remove(truck.group); towing = null; }
   }
 }
 
