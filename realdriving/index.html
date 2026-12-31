@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>Real Streets 3D — Everyday Driving</title>
-<meta name="description" content="A realistic 3D driving game: everyday cars, real houses, traffic, crashing, and getting out to walk around. No nitro.">
+<title>Realistic 3D Game</title>
+<meta name="description" content="Realistic 3D Game: everyday cars, real houses, traffic, crashing, and getting out to walk around. No nitro.">
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="style.css">
 <script type="importmap">
@@ -13,11 +13,11 @@
 </head>
 <body>
 <div id="app">
-  <canvas id="game" tabindex="0" aria-label="Real Streets 3D game"></canvas>
+  <canvas id="game" tabindex="0" aria-label="Realistic 3D Game"></canvas>
 
   <div id="hud" class="hidden">
     <div id="topbar">
-      <div class="brand"><strong>Real Streets 3D</strong><span id="modeVal">🚗 Driving</span><span id="weatherVal">☀️ Sunny</span></div>
+      <div class="brand"><strong>Realistic 3D Game</strong><span id="modeVal">🚗 Driving</span><span id="weatherVal">☀️ Sunny</span></div>
       <div id="topbtns">
         <button id="towBtn" type="button">🛻 Tow truck</button>
         <button id="engineBtn" type="button">⏻ Engine: ON</button>
@@ -107,7 +107,7 @@
 
   <div id="start">
     <div class="card start-card">
-      <h1>Real Streets 3D</h1>
+      <h1>Realistic 3D Game</h1>
       <p class="sub">Just driving. Real houses, real traffic, real crashes — and everyday cars like the ones you see every day.</p>
       <div class="cars-row"><span>🚗 Sedan</span><span>🚙 SUV</span><span>🛻 Pickup</span><span>🚐 Van</span><span>🚕 Taxi</span><span>🚓 Police</span></div>
       <ul class="controls-list">
@@ -121,11 +121,11 @@
       </ul>
       <p class="nonitro">No nitro. No weapons. Just the street.</p>
       <button id="playBtn" type="button">Start driving</button>
-      <p class="version">Version <span id="version">0.18.5</span></p>
+      <p class="version">Version <span id="version">0.18.6</span></p>
     </div>
   </div>
 </div>
-<script type="module" src="game.js?v=50"></script>
+<script type="module" src="game.js?v=51"></script>
 <script>
   fetch('../VERSION?t=' + Date.now(), { cache: 'no-store' })
     .then(function (r) { return r.text(); })

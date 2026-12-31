@@ -1,7 +1,7 @@
 'use strict';
 import * as THREE from 'three';
 
-/* ============ Real Streets 3D ============
+/* ============ Realistic 3D Game ============
    Everyday driving in a 3D neighbourhood: chase cam from behind,
    press E to get out and walk, get into any parked car.
    No nitro, no weapons — just driving, traffic and real crashes. */
