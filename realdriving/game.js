@@ -1716,6 +1716,30 @@ function hornSound() {
   }
 }
 function doorSound() { noiseBurst(0.12, 0.3, 1200); thump(0.18); }
+/* ---------- H: honk at cars & pedestrians ---------- */
+function doHonk() {
+  hornSound();
+  const cp = currentCar.group.position;
+  for (const ped of pedestrians) {
+    if (ped.dead || ped.state === 'exiting') continue;
+    const dx = ped.group.position.x - cp.x, dz = ped.group.position.z - cp.z;
+    const d = Math.hypot(dx, dz);
+    if (d < 12) {
+      ped.startleT = 1.1;
+      ped.startleDir = { x: dx / (d || 1), z: dz / (d || 1) };
+    }
+  }
+  for (const v of trafficCars) {
+    const dx = v.group.position.x - cp.x, dz = v.group.position.z - cp.z;
+    const d = Math.hypot(dx, dz);
+    if (d >= 16) continue;
+    if (v.type === 'police') { triggerPoliceChase(); showMsg('🚔 You honked at the police — they\'re coming after you!', 2200); }
+    else if (!v.exploded && !v.chasing) {
+      v.honkStopT = 1.4;
+      v.bump.add(new THREE.Vector3(dx / (d || 1) * 1.2, 0, dz / (d || 1) * 1.2));
+    }
+  }
+}
 
 /* ---------- game state ---------- */
 const keys = {};
@@ -2341,6 +2365,7 @@ function updateTraffic(dt, t) {
         break;
       }
     }
+    if (car.honkStopT > 0) { car.honkStopT -= dt; sp = 0; } // honked at: brake briefly
     pos.x += fx * sp * dt; pos.z += fz * sp * dt;
     // gentle lane pull toward the straight line to target so corners look tidy
     pos.addScaledVector(_v3.normalize(), sp * dt * 0.35);
@@ -2490,6 +2515,20 @@ function updatePedestrians(dt) {
         ped.state = 'walk';
         ped.armL.rotation.x = 0; ped.armR.rotation.x = 0;
       }
+      continue;
+    }
+    if (ped.startleT > 0) {
+      ped.startleT -= dt;
+      ped.armL.rotation.x = -2.3; ped.armR.rotation.x = -2.3; // arms up, scatter!
+      gp.x += ped.startleDir.x * ped.speed * 2.1 * dt;
+      gp.z += ped.startleDir.z * ped.speed * 2.1 * dt;
+      ped.group.rotation.y = Math.atan2(ped.startleDir.x, ped.startleDir.z);
+      ped.walkPhase += dt * 12;
+      const sw2 = Math.sin(ped.walkPhase) * 0.8;
+      ped.legL.rotation.x = sw2; ped.legR.rotation.x = -sw2;
+      collideHouses(gp, { x: 0, z: 0 }, 0.35, [{ dx: 0, dz: 0 }]);
+      resolveCircle(gp, 0.42, 'obstacle');
+      clampToCountry(gp);
       continue;
     }
     if (ped.knocked > 0) {
@@ -2650,14 +2689,29 @@ function updateBombs(dt) {
   for (let i = bombs.length - 1; i >= 0; i--) {
     const b = bombs[i];
     if (!b.landed) {
+      b.age = (b.age || 0) + dt;
       b.vel.y -= 16 * dt;
       b.obj.position.addScaledVector(b.vel, dt);
       b.obj.rotation.x += b.spin * dt; b.obj.rotation.z += b.spin * 0.6 * dt;
-      if (b.obj.position.y <= 0.42) {
-        b.obj.position.y = 0.42;
-        if (b.fuseDelay > 0) { b.landed = true; b.vel.set(0, 0, 0); b.obj.rotation.set(0, b.obj.rotation.y, 0.5); }
-        else { explodeBombAt(b.obj.position.clone()); scene.remove(b.obj); bombs.splice(i, 1); continue; }
+      // impact fuse: explodes the instant it hits ground, a vehicle, a pedestrian or a house wall
+      let struck = b.obj.position.y <= 0.42;
+      if (!struck && b.age > 0.4) {
+        for (const v of allVehicles) {
+          if (v.exploded) continue;
+          const rr = v.isPlane ? 5 : 2.6;
+          if (Math.hypot(v.group.position.x - b.obj.position.x, v.group.position.z - b.obj.position.z) < rr && b.obj.position.y < 2.4) { struck = true; break; }
+        }
       }
+      if (!struck) {
+        for (const ped of pedestrians) {
+          if (ped.dead) continue;
+          if (Math.hypot(ped.group.position.x - b.obj.position.x, ped.group.position.z - b.obj.position.z) < 1.0 && b.obj.position.y < 2.2) { struck = true; break; }
+        }
+      }
+      if (!struck && b.obj.position.y < 4) {
+        struck = houseBounds.some(hb => !hb.destroyed && b.obj.position.x > hb.minX && b.obj.position.x < hb.maxX && b.obj.position.z > hb.minZ && b.obj.position.z < hb.maxZ);
+      }
+      if (struck) { explodeBombAt(b.obj.position.clone()); scene.remove(b.obj); bombs.splice(i, 1); continue; }
     } else {
       b.fuseDelay -= dt;
       b.obj.position.y = 0.42;
@@ -3478,7 +3532,7 @@ window.addEventListener('keydown', e => {
     doorSound();
     showMsg(nearDoor.doorManual ? '🚪 Front door opened' : '🚪 Front door closed', 1200);
   }
-  if (e.code === 'KeyH' && driving) hornSound();
+  if (e.code === 'KeyH' && driving) doHonk();
   if (e.code === 'KeyM') toggleMute();
   if (e.code === 'KeyN') requestTow();
   if (e.code === 'KeyT') toggleEngine();
@@ -3514,7 +3568,7 @@ canvas.addEventListener('pointercancel', () => { dragging = false; });
 
 /* touch buttons */
 const touchMap = { left: 'KeyA', right: 'KeyD', gas: 'KeyW', brake: 'KeyS' };
-const touchActions = { bombF: 'KeyB', bombB: 'KeyQ', punch: 'KeyF', door: 'KeyG', pickup: 'KeyJ', space: 'Space', run: 'ShiftLeft' };
+const touchActions = { bombF: 'KeyB', bombB: 'KeyQ', punch: 'KeyF', door: 'KeyG', pickup: 'KeyJ', space: 'Space', run: 'ShiftLeft', horn: 'KeyH' };
 document.querySelectorAll('#touch button[data-tk]').forEach(btn => {
   const tk = btn.dataset.tk;
   const on = e => {
@@ -3581,7 +3635,9 @@ function resize() {
   camera.updateProjectionMatrix();
 }
 window.addEventListener('resize', resize);
+window.addEventListener('orientationchange', () => setTimeout(resize, 300));
 resize();
+if ('ontouchstart' in window || navigator.maxTouchPoints > 0) document.getElementById('touch').style.display = 'flex'; // phones/iPads always get controls
 
 /* ---------- main loop ---------- */
 let lastT = performance.now(), elapsed = 0, mmTimer = 0;
