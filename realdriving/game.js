@@ -656,6 +656,8 @@ const CAR_TYPES = {
   police: { label: 'Police car', len: 4.7, wid: 1.9, h: 1.5, cabinH: 0.62, accel: 10, maxSpeed: 44, grip: 10 },
   plane: { label: 'Airplane', len: 12, wid: 13, h: 3, cabinH: 0, accel: 10, maxSpeed: 65, grip: 0 },
   offroad: { label: 'Off-Road 4x4', len: 4.3, wid: 1.9, h: 2.0, cabinH: 0.55, accel: 9, maxSpeed: 36, grip: 9, offroadSpeed: 0.95, offroadDrag: 0.35 },
+  boat: { label: 'Speedboat', len: 7.5, wid: 2.6, h: 1.8, cabinH: 0, accel: 15, maxSpeed: 38, grip: 6 },
+  boat: { label: 'Speedboat', len: 7.5, wid: 2.6, h: 1.8, cabinH: 0, accel: 15, maxSpeed: 38, grip: 6 },
 };
 const CAR_COLORS = [0xb8bcc2, 0xe8e6df, 0x2e2e33, 0x8a1f1f, 0x1f4d8a, 0x3a6b4f, 0x707a84, 0xd8b23a, 0x5a4632, 0x7a3a5c, 0x9aa2a8, 0x26436b];
 
@@ -785,6 +787,47 @@ function spawnCar(type, color, x, z, heading) {
     damage: 0, driven: false, fuel: rand(55, 100),
     bump: new THREE.Vector3(), bumpDecay: 0,
     policePhase: rand(0, 6),
+  };
+}
+
+/* ---------- speedboat (enter with E at the dock, drive with W/S/A/D) ---------- */
+function spawnBoat(colorHex, x, z, heading) {
+  const g = new THREE.Group();
+  const paint = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.3, metalness: 0.45 });
+  const accent = new THREE.MeshStandardMaterial({ color: 0xb03a2e, roughness: 0.4, metalness: 0.3 });
+  const darkM = new THREE.MeshStandardMaterial({ color: 0x22242a, roughness: 0.8 });
+  const glassM = new THREE.MeshStandardMaterial({ color: 0x18242f, roughness: 0.08, metalness: 0.7 });
+  g.add(box(2.6, 0.9, 6.4, paint, 0, 0.75, 0)); // hull
+  const bow = new THREE.Mesh(new THREE.ConeGeometry(1.3, 2.8, 4), paint);
+  bow.rotation.x = Math.PI / 2; bow.rotation.y = Math.PI / 4; bow.scale.set(1, 1, 0.72);
+  bow.position.set(0, 0.75, 4.4); bow.castShadow = true; g.add(bow);
+  g.add(box(2.65, 0.28, 6.45, accent, 0, 0.98, 0, false)); // stripe
+  g.add(box(2.3, 0.18, 5.6, M.whitePaint, 0, 1.28, 0.2, false)); // deck
+  const shieldB = box(2.0, 0.85, 0.09, glassM, 0, 1.75, 1.15, false);
+  shieldB.rotation.x = -0.35; g.add(shieldB);
+  const seatMat2 = new THREE.MeshStandardMaterial({ color: 0x8a3a3a, roughness: 0.95 });
+  for (const sz of [0.3, -1.5]) {
+    g.add(box(2.0, 0.16, 0.6, seatMat2, 0, 1.45, sz, false));
+    g.add(box(2.0, 0.65, 0.14, seatMat2, 0, 1.75, sz - 0.32, false));
+  }
+  g.add(box(0.7, 0.9, 0.5, M.whitePaint, 0.45, 1.7, 0.95, false)); // console
+  const wheelB = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.07, 12), darkM);
+  wheelB.rotation.x = Math.PI / 2 - 0.4; wheelB.position.set(0.45, 2.0, 0.8); g.add(wheelB);
+  // outboard motor + spinning prop
+  g.add(box(0.55, 1.1, 0.5, darkM, 0, 1.05, -3.5, false));
+  g.add(box(0.08, 0.7, 0.9, darkM, 0, 0.45, -3.6, false));
+  const propMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.08, 12), darkM);
+  propMesh.rotation.x = Math.PI / 2; propMesh.position.set(0, 0.5, -3.85); g.add(propMesh);
+  g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  g.position.set(x, -0.45, z);
+  g.rotation.order = 'YXZ';
+  g.rotation.y = heading;
+  scene.add(g);
+  return {
+    group: g, wheels: [], spec: CAR_TYPES.boat, type: 'boat', isBoat: true,
+    heading, colorHex, paintMat: paint, prop: propMesh, engineOn: true,
+    vel: new THREE.Vector3(), damage: 0, driven: false, fuel: 85,
+    bump: new THREE.Vector3(), bumpDecay: 0, policePhase: 0, fuse: 0, exploded: false,
   };
 }
 
@@ -1087,6 +1130,34 @@ const c2Lots = [];
 }
 const plane2 = spawnPlane(0xe86a4a, COUNTRY2_OX + 95, 0, Math.PI / 2); // nose east, west end of runway 2
 parkedCars.push(plane2);
+/* ---------- boat dock + store on the beach ⛵ ---------- */
+{
+  const dockMat = new THREE.MeshStandardMaterial({ map: dirtTex, color: 0x8a6f4d, roughness: 1 });
+  const pier = new THREE.Mesh(new THREE.BoxGeometry(6, 0.35, 34), dockMat);
+  pier.position.set(90, 0.55, 262); pier.castShadow = true; pier.receiveShadow = true; scene.add(pier);
+  for (const [px, pz] of [[87.5, 250], [92.5, 250], [87.5, 262], [92.5, 262], [87.5, 274], [92.5, 274]]) {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 3.2, 8), M.trunk);
+    post.position.set(px, -0.6, pz); scene.add(post);
+    circleColliders.push({ x: px, z: pz, r: 0.45, name: 'a dock post' });
+  }
+  const dockSignTex = canvasTexture(256, (cg, s) => {
+    cg.fillStyle = '#2e7ab8'; cg.fillRect(0, 0, s, s);
+    cg.fillStyle = '#fff'; cg.font = 'bold 64px sans-serif'; cg.textAlign = 'center'; cg.textBaseline = 'middle';
+    cg.fillText('BOATS', s / 2, s / 2 + 4);
+  });
+  const store = new THREE.Group();
+  store.add(box(9, 3.6, 7, new THREE.MeshStandardMaterial({ color: 0xe8e2d2, roughness: 0.85 }), 0, 1.8, 0));
+  store.add(box(9.7, 0.35, 7.7, new THREE.MeshStandardMaterial({ color: 0x2e7ab8, roughness: 0.7 }), 0, 3.8, 0));
+  store.add(box(6, 1.3, 0.12, windowLitMat, 0, 1.7, 3.55, false));
+  store.add(box(1.4, 2.4, 0.12, new THREE.MeshStandardMaterial({ color: 0x6b3a2a, roughness: 0.8 }), -2.6, 1.2, 3.55, false));
+  const dsign = new THREE.Mesh(new THREE.PlaneGeometry(5.4, 2.4), new THREE.MeshStandardMaterial({ map: dockSignTex, side: THREE.DoubleSide }));
+  dsign.position.set(0, 4.7, 3.6); store.add(dsign);
+  store.position.set(76, 0, 238); scene.add(store);
+  houseBounds.push({ minX: 70.8, maxX: 81.2, minZ: 234.3, maxZ: 241.7 });
+  houseColliders.push({ minX: 70.8, maxX: 81.2, minZ: 234.3, maxZ: 241.7, name: 'a boat store' });
+  parkedCars.push(spawnBoat(0xe8e8e8, 95.5, 272, 0)); // moored by the pier, nose out to sea
+}
+
 const allVehicles = [playerCar, ...parkedCars, ...trafficCars];
 
 /* ---------- gas stations ⛽ (stop in the zone, tank fills automatically) ---------- */
@@ -1642,7 +1713,7 @@ function updateDriving(dt) {
   if (gas && fwdSpeed < maxSpeed) car.vel.addScaledVector(fwd, spec.accel * damageFactor * dt * (fwdSpeed < 0 ? 2.2 : 1));
   if (brakeKey) {
     if (fwdSpeed > 0.6) car.vel.addScaledVector(fwd, -20 * dt);
-    else if (fwdSpeed > -11) car.vel.addScaledVector(fwd, -spec.accel * 0.75 * dt);
+    else if (fwdSpeed > -11 && (car.fuel ?? 100) > 0 && car.engineOn !== false) car.vel.addScaledVector(fwd, -spec.accel * 0.75 * dt); // no fuel / engine off = no reverse either (braking above still works)
   }
   // rolling drag + offroad drag
   const drag = offroad ? (spec.offroadDrag ?? 1.6) : 0.35;
@@ -1946,6 +2017,48 @@ function updatePoliceChase(car, dt, t) {
     showMsg('🚓 The police rammed you!', 1800);
   }
 }
+/* ---------- boating the speedboat ---------- */
+function updateBoating(dt) {
+  const car = currentCar;
+  if (car.exploded) { car.vel.set(0, 0, 0); return 0; }
+  const pos = car.group.position;
+  const gas = (keys['KeyW'] || keys['ArrowUp']) && (car.fuel ?? 100) > 0 && car.engineOn !== false;
+  const brakeKey = keys['KeyS'] || keys['ArrowDown'];
+  const steerIn = (keys['KeyA'] || keys['ArrowLeft'] ? 1 : 0) - (keys['KeyD'] || keys['ArrowRight'] ? 1 : 0);
+  if (car.engineOn !== false) car.fuel = clamp((car.fuel ?? 100) - dt * (gas ? 1.1 : 0.15), 0, 100);
+  const fwd = new THREE.Vector3(Math.sin(car.heading), 0, Math.cos(car.heading));
+  const fwdSpeed = car.vel.dot(fwd);
+  if (gas && fwdSpeed < 38) car.vel.addScaledVector(fwd, 15 * dt);
+  if (brakeKey) {
+    if (fwdSpeed > 0.5) car.vel.addScaledVector(fwd, -18 * dt);
+    else if (fwdSpeed > -7 && (car.fuel ?? 100) > 0 && car.engineOn !== false) car.vel.addScaledVector(fwd, -8 * dt);
+  }
+  const wd = waterDepth(pos.x, pos.z);
+  car.vel.multiplyScalar(Math.max(0, 1 - 0.55 * Math.max(wd, 0.35) * dt)); // water drag (plus a little even beached)
+  if (wd < 0.25) car.vel.multiplyScalar(Math.max(0, 1 - 2.2 * dt)); // grinding to a halt on the sand
+  car.heading += steerIn * dt * (0.35 + Math.abs(fwdSpeed) * 0.022) * (fwdSpeed < 0 ? -1 : 1);
+  pos.addScaledVector(car.vel, dt);
+  clampToCountry(pos);
+  const floatY = wd >= 0.25 ? -0.45 : 0;
+  pos.y = lerp(pos.y || 0, floatY, 1 - Math.exp(-4 * dt));
+  car.group.rotation.y = car.heading;
+  car.group.rotation.z = lerp(car.group.rotation.z || 0, Math.sin(elapsed * 0.9) * 0.035 - steerIn * clamp(Math.abs(fwdSpeed) * 0.004, 0, 0.18), 1 - Math.exp(-5 * dt));
+  car.group.rotation.x = lerp(car.group.rotation.x || 0, Math.sin(elapsed * 1.25) * 0.025 - (gas ? 0.03 : 0), 1 - Math.exp(-5 * dt));
+  if (car.prop) car.prop.rotation.z += (gas ? 26 : 2) * dt;
+  if (Math.abs(fwdSpeed) > 6 && wd >= 0.25 && Math.random() < dt * 20) {
+    const wakeP = pos.clone().addScaledVector(fwd, -3.8); wakeP.y = 0.06;
+    puff(wakeP, 0xeef6fa, rand(0.8, 1.4), rand(0.7, 1.2), new THREE.Vector3(rand(-0.5, 0.5), 0.25, rand(-0.5, 0.5)));
+  }
+  if (engineOsc && car.engineOn !== false && !muted) {
+    const rpm = 55 + Math.abs(fwdSpeed) * 4 + (gas ? 30 : 0);
+    engineOsc.frequency.value = rpm;
+    engineOsc._sub.frequency.value = rpm / 2;
+    engineGain.gain.value = 0.05 + (gas ? 0.04 : 0.01);
+    engineFilter.frequency.value = 380 + Math.abs(fwdSpeed) * 6;
+  } else if (engineOsc) engineGain.gain.value = 0;
+  return fwdSpeed;
+}
+
 /* ---------- flying the airplane ---------- */
 function updateFlight(dt) {
   const car = currentCar;
@@ -2381,7 +2494,7 @@ function explodeCar(car) {
 function updateEvacuation(dt) {
   if (!driving) return;
   const car = currentCar;
-  if (car.exploded) return;
+  if (car.exploded || car.isBoat) return; // boats belong in deep water — no evacuate countdown
   const threshold = car.isPlane ? 2.2 : 1.9;
   const wd = waterDepth(car.group.position.x, car.group.position.z);
   if (wd >= threshold) {
@@ -2561,6 +2674,7 @@ function showGameOver() {
 function respawnAtHome() {
   playerCar.damage = 0; playerCar.exploded = false; playerCar.fuse = 0; playerCar.fuel = 100; playerCar.engineOn = true;
   bombStock = 5;
+  if (towing) { scene.remove(towing.truck.group); towing = null; }
   for (const lot of houseLots) {
     if (!lot.destroyed) continue;
     lot.destroyed = false; lot.bounds.destroyed = false;
@@ -2619,6 +2733,119 @@ function separateVehicles() {
         }
       }
     }
+  }
+}
+
+/* ---------- tow truck (🛻 button or N): comes to you, hauls your car to the nearest gas station ---------- */
+let towing = null;
+function spawnTowTruck(x, z, heading) {
+  const g = new THREE.Group();
+  const paint = new THREE.MeshStandardMaterial({ color: 0xe06a1e, roughness: 0.45, metalness: 0.4 });
+  const darkM = new THREE.MeshStandardMaterial({ color: 0x2e3238, roughness: 0.7, metalness: 0.4 });
+  const glassM = new THREE.MeshStandardMaterial({ color: 0x18242f, roughness: 0.08, metalness: 0.7 });
+  g.add(box(2.3, 1.5, 2.2, paint, 0, 1.45, 3.4)); // cab
+  g.add(box(2.2, 0.9, 1.6, paint, 0, 1.0, 5.2)); // hood
+  const shieldT = box(2.0, 0.9, 0.08, glassM, 0, 1.85, 4.45, false); shieldT.rotation.x = -0.15; g.add(shieldT);
+  g.add(box(2.5, 0.25, 7.5, darkM, 0, 1.05, -1.2)); // flatbed
+  g.add(box(2.5, 0.5, 0.15, darkM, 0, 1.35, -4.9, false)); // bed end rail
+  const stack = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 2.2, 8), darkM);
+  stack.position.set(0.95, 2.6, 2.6); g.add(stack);
+  const beaconMat = new THREE.MeshStandardMaterial({ color: 0xd87820, emissive: 0xff8c1a, emissiveIntensity: 0.4, roughness: 0.5 });
+  g.add(box(0.55, 0.24, 0.32, beaconMat, 0, 2.35, 3.4, false));
+  const wheels = [];
+  const tyreM = new THREE.MeshStandardMaterial({ color: 0x1b1b1d, roughness: 0.95 });
+  const hubM = new THREE.MeshStandardMaterial({ color: 0xb9bcc0, roughness: 0.3, metalness: 0.8 });
+  for (const [wx, wz] of [[-1.05, 4.6], [1.05, 4.6], [-1.05, -2.8], [1.05, -2.8], [-1.05, -4.2], [1.05, -4.2]]) {
+    const wm = new THREE.Mesh(new THREE.CylinderGeometry(0.52, 0.52, 0.35, 14), tyreM);
+    wm.rotation.z = Math.PI / 2; wm.position.set(wx, 0.52, wz); wm.castShadow = true; g.add(wm); wheels.push(wm);
+    const hm = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.38, 10), hubM);
+    hm.rotation.z = Math.PI / 2; hm.position.set(wx, 0.52, wz); g.add(hm);
+  }
+  g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  g.position.set(x, 0, z);
+  g.rotation.order = 'YXZ';
+  g.rotation.y = heading;
+  scene.add(g);
+  return { group: g, heading, wheels, beaconMat, _spd: 0 };
+}
+function bedWorld(truck) {
+  return new THREE.Vector3(0, 1.35, -3.2).applyAxisAngle(new THREE.Vector3(0, 1, 0), truck.heading).add(truck.group.position);
+}
+function driveTowTruckToward(truck, target, dt, maxSpeed) {
+  const pos = truck.group.position;
+  const dx = target.x - pos.x, dz = target.z - pos.z;
+  const dist = Math.hypot(dx, dz);
+  truck.heading = angleLerp(truck.heading, Math.atan2(dx, dz), 1 - Math.exp(-2.2 * dt));
+  const sp = Math.min(maxSpeed, Math.max(2.5, dist * 0.9));
+  truck._spd = lerp(truck._spd || 0, sp, 1 - Math.exp(-2 * dt));
+  pos.x += Math.sin(truck.heading) * truck._spd * dt;
+  pos.z += Math.cos(truck.heading) * truck._spd * dt;
+  pos.y = 0;
+  truck.group.rotation.y = truck.heading;
+  for (const w of truck.wheels) w.rotation.x += truck._spd * dt / 0.52;
+  collideHouses(pos, { x: 0, z: 0 }, 1.8, [{ dx: 0, dz: 0 }]);
+  resolveCircle(pos, 1.5, 'obstacle');
+  clampToCountry(pos); pos.y = 0;
+  return dist;
+}
+function requestTow() {
+  if (towing) { showMsg('🛻 The tow truck is already on its way!'); return; }
+  const car = driving ? currentCar : (nearCar || currentCar);
+  let best = null, bd = 1e9;
+  for (const s of gasStations) { const d = Math.hypot(s.x - car.group.position.x, s.z - car.group.position.z); if (d < bd) { bd = d; best = s; } }
+  const fwd = new THREE.Vector3(Math.sin(car.heading), 0, Math.cos(car.heading));
+  const spawnPos = car.group.position.clone().addScaledVector(fwd, -16); spawnPos.y = 0; clampToCountry(spawnPos);
+  const truck = spawnTowTruck(spawnPos.x, spawnPos.z, car.heading);
+  towing = { truck, car, phase: 'arrive', station: best, attachT: 0, drivingToStation: false };
+  if (driving) { driving = false; playerPerson.group.visible = false; car.engineOn = false; }
+  car.vel.set(0, 0, 0);
+  showMsg('🛻 Tow truck requested — hang tight!', 2200);
+  hornSound();
+}
+function updateTow(dt) {
+  if (!towing) return;
+  const T = towing, car = T.car, truck = T.truck;
+  car.vel.set(0, 0, 0);
+  playerPerson.group.position.copy(car.group.position); // you ride along inside your car
+  if (truck.beaconMat) truck.beaconMat.emissiveIntensity = Math.sin(elapsed * 10) > 0 ? 2.4 : 0.2;
+  if (T.phase === 'arrive') {
+    const fwdC = new THREE.Vector3(Math.sin(car.heading), 0, Math.cos(car.heading));
+    const hitch = car.group.position.clone().addScaledVector(fwdC, -7.5); hitch.y = 0;
+    const d = driveTowTruckToward(truck, hitch, dt, 13);
+    if (d < 1.2) { T.phase = 'haul'; T.attachT = 0; thump(0.3); showMsg('🛻 Hooking up your car...', 1500); }
+  } else if (T.phase === 'haul') {
+    T.attachT += dt;
+    car.group.position.lerp(bedWorld(truck), 1 - Math.exp(-3 * dt));
+    car.heading = angleLerp(car.heading, truck.heading, 1 - Math.exp(-3 * dt));
+    car.group.rotation.y = car.heading;
+    car.group.rotation.x *= Math.exp(-3 * dt); car.group.rotation.z *= Math.exp(-3 * dt);
+    if (T.attachT > 1.3 && !T.drivingToStation) { T.drivingToStation = true; showMsg('🛻 Towing you to the gas station...', 2200); hornSound(); }
+    if (T.drivingToStation) {
+      const dest = new THREE.Vector3(T.station.x + 2, 0, T.station.z + 4);
+      const d = driveTowTruckToward(truck, dest, dt, 19);
+      car.group.position.copy(bedWorld(truck));
+      car.heading = truck.heading; car.group.rotation.y = truck.heading;
+      if (d < 3) T.phase = 'done';
+    }
+  } else if (T.phase === 'done') {
+    const dropSpot = new THREE.Vector3(T.station.x + 3.5, 0, T.station.z + 5);
+    car.group.position.lerp(dropSpot, 1 - Math.exp(-3 * dt));
+    car.heading = angleLerp(car.heading, truck.heading, 1 - Math.exp(-3 * dt));
+    car.group.rotation.y = car.heading;
+    car.group.rotation.x *= Math.exp(-3 * dt); car.group.rotation.z *= Math.exp(-3 * dt);
+    if (dropSpot.distanceTo(car.group.position) < 0.7) {
+      car.group.position.copy(dropSpot); car.group.position.y = 0;
+      car.fuel = 100; car._lowWarned = false; car._fuelOutMsg = false;
+      playerPerson.group.position.set(car.group.position.x + 2.4, 0, car.group.position.z + 0.6);
+      playerPerson.group.visible = true;
+      showMsg('⛽ Delivered to the gas station — tank full!', 2800);
+      doorSound();
+      T.phase = 'leave'; T._leftAt = truck.group.position.clone();
+    }
+  } else if (T.phase === 'leave') {
+    const away = truck.group.position.clone().add(new THREE.Vector3(Math.sin(truck.heading), 0, Math.cos(truck.heading)).multiplyScalar(40));
+    driveTowTruckToward(truck, away, dt, 16);
+    if (truck.group.position.distanceTo(T._leftAt) > 45) { scene.remove(truck.group); towing = null; }
   }
 }
 
@@ -2911,6 +3138,7 @@ window.addEventListener('keydown', e => {
   }
   if (e.code === 'KeyH' && driving) hornSound();
   if (e.code === 'KeyM') toggleMute();
+  if (e.code === 'KeyN') requestTow();
   if (e.code === 'KeyT') toggleEngine();
   if (e.code === 'KeyV') {
     weatherIdx = (weatherIdx + 1) % WEATHERS.length;
@@ -2978,6 +3206,7 @@ $('soundBtn').addEventListener('click', () => { toggleMute(); canvas.focus(); })
 $('helpBtn').addEventListener('click', () => $('help').classList.remove('hidden'));
 $('helpClose').addEventListener('click', () => { $('help').classList.add('hidden'); canvas.focus(); });
 $('againBtn').addEventListener('click', respawnAtHome);
+$('towBtn').addEventListener('click', () => { requestTow(); canvas.focus(); });
 $('engineBtn').addEventListener('click', () => { toggleEngine(); canvas.focus(); });
 $('resetBtn').addEventListener('click', () => {
   const car = driving ? currentCar : (nearCar || currentCar);
@@ -3025,7 +3254,7 @@ function loop(now) {
   if (started) {
     if (driving) {
       camYawOff = clamp(camYawOff, -2.4, 2.4);
-      fwdSpeed = currentCar.isPlane ? updateFlight(dt) : updateDriving(dt);
+      fwdSpeed = currentCar.isPlane ? updateFlight(dt) : currentCar.isBoat ? updateBoating(dt) : updateDriving(dt);
     } else {
       updateFoot(dt); // on-foot camera yaw is driven directly by drag/arrows — steady, no momentum
     }
@@ -3038,6 +3267,7 @@ function loop(now) {
     try { updateBombs(dt); } catch (e) { if (!window.__bombErr) { window.__bombErr = 1; console.error('bomb update failed', e); } }
     try { updateEvacuation(dt); } catch (e) { if (!window.__evacErr) { window.__evacErr = 1; console.error('evacuation update failed', e); } }
     try { updatePickables(dt); } catch (e) { if (!window.__pickErr) { window.__pickErr = 1; console.error('pickable update failed', e); } }
+    try { updateTow(dt); } catch (e) { if (!window.__towErr) { window.__towErr = 1; console.error('tow update failed', e); } }
     // refuel while stopped at a gas station (driving it, or parked at the pumps on foot)
     try {
       const rc = driving ? currentCar : nearCar;

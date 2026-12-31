@@ -19,6 +19,7 @@
     <div id="topbar">
       <div class="brand"><strong>Real Streets 3D</strong><span id="modeVal">🚗 Driving</span><span id="weatherVal">☀️ Sunny</span></div>
       <div id="topbtns">
+        <button id="towBtn" type="button">🛻 Tow truck</button>
         <button id="engineBtn" type="button">⏻ Engine: ON</button>
         <button id="helpBtn" type="button">? Help</button>
         <button id="soundBtn" type="button" aria-pressed="true">🔊 Sound</button>
@@ -75,6 +76,7 @@
         <li><b>B / Q</b> — throw/drop a bomb forward (B) or backward (Q) — from a car, the airplane, or on foot. You carry 5; each takes 2 seconds to reload. Vehicle bombs get a 2-second ground fuse, thrown bombs 1.2s — get clear! If you're in or right next to the blast, YOU LOST. Bombs can completely blow up houses.</li>
         <li><b>🌊 Deep water</b> — drive through the shallows fine, but once water goes OVER your car/airplane it starts sinking: <b>EVACUATE IMMEDIATELY!</b> Get out within 5 seconds or it blows up with you in it (YOU LOST). There are no walls — drive or walk straight into the deep ocean anywhere; the car sinks and is lost (reset ↺ for emergency fuel/repair, or Play Again after a blast).</li>
         <li><b>T / ⏻ button</b> — turn your engine on/off. Engine off = no throttle, no fuel burn, no engine sound (in the airplane you'll glide down).</li>
+        <li><b>🛻 Tow truck (button or N)</b> — run out of fuel (or just stuck)? The tow truck drives to you, winches your car onto its flatbed and hauls it to the nearest gas station, tank refilled. With no fuel you can't even reverse — braking still works.</li>
         <li><b>G</b> — at a front door on foot, press G to open/close it and walk in. You start in the driveway of the house with the HOME sign — get out and walk straight in.</li>
         <li><b>Police</b> — hit a police car and they come after you. Outrun them (get 55m away for 6 seconds) or reset to lose them.</li>
         <li><b>💥 100% damage</b> — you get 5 seconds of fire and beeping to GET OUT (E) before the car explodes. Repair a wreck on foot by holding R.</li>
@@ -117,11 +119,11 @@
       </ul>
       <p class="nonitro">No nitro. No weapons. Just the street.</p>
       <button id="playBtn" type="button">Start driving</button>
-      <p class="version">Version <span id="version">0.17.0</span></p>
+      <p class="version">Version <span id="version">0.17.1</span></p>
     </div>
   </div>
 </div>
-<script type="module" src="game.js?v=44"></script>
+<script type="module" src="game.js?v=45"></script>
 <script>
   fetch('../VERSION?t=' + Date.now(), { cache: 'no-store' })
     .then(function (r) { return r.text(); })
