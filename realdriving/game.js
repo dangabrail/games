@@ -3042,6 +3042,21 @@ function driveTowTruckToward(truck, target, dt, maxSpeed) {
   clampToCountry(pos); pos.y = 0;
   return dist;
 }
+function towRoute(from, to) {
+  const ox = from.x > 380 ? COUNTRY2_OX : 0;
+  const xLines = ox ? [-60, 0, 60].map(r => ox + r) : ROADS;
+  const zLines = ox ? [-60, 0, 60] : ROADS;
+  const nearestTo = p => {
+    let best = { x: xLines[0], z: zLines[0] }, bd = 1e9;
+    for (const ix of xLines) for (const iz of zLines) {
+      const d = Math.hypot(p.x - ix, p.z - iz);
+      if (d < bd) { bd = d; best = { x: ix, z: iz }; }
+    }
+    return best;
+  };
+  const a = nearestTo(from), b = nearestTo(to);
+  return [a, { x: b.x, z: a.z }, b, { x: to.x, z: to.z }];
+}
 function requestTow() {
   if (towing) { showMsg('🛻 The tow truck is already on its way!'); return; }
   const car = driving ? currentCar : (nearCar || currentCar);
@@ -3050,7 +3065,7 @@ function requestTow() {
   const fwd = new THREE.Vector3(Math.sin(car.heading), 0, Math.cos(car.heading));
   const spawnPos = car.group.position.clone().addScaledVector(fwd, -16); spawnPos.y = 0; clampToCountry(spawnPos);
   const truck = spawnTowTruck(spawnPos.x, spawnPos.z, car.heading);
-  towing = { truck, car, phase: 'arrive', station: best, attachT: 0, drivingToStation: false };
+  towing = { truck, car, phase: 'arrive', station: best, attachT: 0, drivingToStation: false, route: towRoute(truck.group.position, { x: best.x + 2, z: best.z + 4 }), wp: 0, haulT: 0 };
   if (driving) { driving = false; playerPerson.group.visible = false; car.engineOn = false; }
   car.vel.set(0, 0, 0);
   showMsg('🛻 Tow truck requested — hang tight!', 2200);
@@ -3078,12 +3093,14 @@ function updateTow(dt) {
     if (T.attachT > 1.3 && !T.drivingToStation) { T.drivingToStation = true; showMsg('🛻 Towing you to the gas station...', 2200); hornSound(); }
     if (T.drivingToStation) {
       T.haulT = (T.haulT || 0) + dt;
-      const dest = new THREE.Vector3(T.station.x + 2, 0, T.station.z + 4);
-      if (T.haulT > 18) { truck.group.position.copy(dest); truck._spd = 0; } // stuck on a corner? just roll in
-      const d = driveTowTruckToward(truck, dest, dt, 19);
+      const dest = T.route[T.route.length - 1];
+      if (T.haulT > 25) { truck.group.position.set(dest.x, 0, dest.z); truck._spd = 0; T.wp = T.route.length - 1; } // stuck? just roll in
+      const wp = T.route[Math.min(T.wp, T.route.length - 1)];
+      const d = driveTowTruckToward(truck, wp, dt, 19);
       car.group.position.copy(bedWorld(truck));
       car.heading = truck.heading; car.group.rotation.y = truck.heading;
-      if (d < 3) T.phase = 'done';
+      if (d < 4.5 && T.wp < T.route.length - 1) T.wp++;
+      if (d < 3 && T.wp >= T.route.length - 1) T.phase = 'done';
     }
   } else if (T.phase === 'done') {
     const dropSpot = new THREE.Vector3(T.station.x + 3.5, 0, T.station.z + 5);
