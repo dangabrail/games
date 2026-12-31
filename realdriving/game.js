@@ -1512,6 +1512,7 @@ let beachFoam = null;
 }
 
 /* ---------- JAIL at (150,-185): smash the barred window (F x4) to escape ---------- */
+let jailWindow = null;
 let jailLight = null;
 {
   const brickMat = new THREE.MeshStandardMaterial({ map: dirtTex, color: 0xa88a7a, roughness: 0.95 });
@@ -2370,7 +2371,6 @@ function updateTraffic(dt, t) {
   }
 }
 /* ---------- police officers on foot + arrest + jail ---------- */
-let jailWindow = null;
 function breakJailWindow() {
   jailWindow.broken = true;
   jailWindow.bars.visible = false;
