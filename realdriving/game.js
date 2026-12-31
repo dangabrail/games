@@ -980,22 +980,34 @@ for (const bx of [-60, 0, 60]) for (const bz of [-60, 0, 60]) {
     trafficCars.push(car);
   }
 }
-/* a police cruiser patrolling the central loop */
-{
-  const wps = loopWaypoints(0, 0, true);
-  const cop = spawnCar('police', 0xe8e8e8, wps[0].x, wps[0].z, Math.PI / 2);
-  cop.loop = wps; cop.wpIndex = 1; cop.loopT = 0; cop.speed = 13;
+/* a TON of police cruisers roaming the whole city on patrol loops (plus parked/second-country ones below) */
+function spawnPatrolCop(bx, bz) {
+  const wps = loopWaypoints(bx, bz, Math.random() < 0.5);
+  const cop = spawnCar('police', 0xe8e8e8, 0, 0, 0);
+  const t = Math.random();
+  cop.loop = wps; cop.wpIndex = Math.floor(t * 4); cop.loopT = t * 4 - cop.wpIndex;
+  const a = wps[cop.wpIndex % 4], b = wps[(cop.wpIndex + 1) % 4];
+  cop.group.position.lerpVectors(a, b, cop.loopT);
+  cop.heading = Math.atan2(b.x - a.x, b.z - a.z);
+  cop.group.rotation.y = cop.heading;
+  cop.speed = rand(11, 15);
   trafficCars.push(cop);
+  return cop;
 }
+for (const [bx, bz] of [
+  [0, 0], [-180, -180], [-120, -120], [-180, -60], [-60, -180], [120, -180], [180, -120], [180, -180],
+  [-180, 0], [-120, 60], [-60, 120], [0, -120], [120, 60], [180, 120], [-120, -60], [0, 180],
+  [60, 120], [-180, 180], [180, 180], [-60, -120],
+]) spawnPatrolCop(bx, bz);
 /* every police car in the neighbourhood (parked cruiser + patrolling cruiser) */
 const policeCars = [...parkedCars, ...trafficCars].filter(c => c.type === 'police');
 let wanted = 0, escapeT = 0, catchRisk = 0, lastReinforceAt = -99;
 function spawnPoliceReinforcements(n) {
-  if (policeCars.length >= 12) return 0;
+  if (policeCars.length >= 36) return 0;
   const now = performance.now() / 1000;
   if (now - lastReinforceAt < 2) return 0; // don't flood on repeated contact in the same bump
   lastReinforceAt = now;
-  n = Math.min(n, 12 - policeCars.length);
+  n = Math.min(n, 36 - policeCars.length);
   const tp = driving ? currentCar.group.position : playerPerson.group.position;
   const ox = tp.x > 380 ? COUNTRY2_OX : 0;
   const xLines = ox ? [-60, 0, 60].map(r => ox + r) : ROADS;
@@ -1202,6 +1214,19 @@ const c2Lots = [];
       car.speed = rand(7.5, 11);
       trafficCars.push(car);
     }
+  }
+  // roaming police cruisers in country 2 too
+  for (const [bx, bz] of [[-60, -60], [60, 0], [0, 60], [-60, 60]]) {
+    const wps = loopWaypoints(OX + bx, bz, Math.random() < 0.5);
+    const cop = spawnCar('police', 0xe8e8e8, 0, 0, 0);
+    const t = Math.random();
+    cop.loop = wps; cop.wpIndex = Math.floor(t * 4); cop.loopT = t * 4 - cop.wpIndex;
+    const a = wps[cop.wpIndex % 4], b = wps[(cop.wpIndex + 1) % 4];
+    cop.group.position.lerpVectors(a, b, cop.loopT);
+    cop.heading = Math.atan2(b.x - a.x, b.z - a.z);
+    cop.group.rotation.y = cop.heading;
+    cop.speed = rand(11, 15);
+    trafficCars.push(cop); policeCars.push(cop);
   }
   // parked cars on country-2 driveways
   for (let i = 0; i < 7; i++) {
