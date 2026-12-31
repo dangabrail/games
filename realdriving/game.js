@@ -105,8 +105,8 @@ const M = {
 };
 
 /* ---------- world layout ---------- */
-const WORLD = 182;                       // half-size of the (expanded) neighbourhood
-const ROADS = [-150, -90, -30, 30, 90, 150]; // road centre lines (x and z)
+const WORLD = 252;                       // half-size of the ginormous city
+const ROADS = [-210, -150, -90, -30, 30, 90, 150, 210]; // road centre lines (x and z)
 const COUNTRY2_OX = 700;                 // second country sits 700m east across the ocean
 function clampToCountry(pos) {
   // no invisible walls: you can drive/walk out into the ocean in any direction
@@ -116,9 +116,9 @@ function clampToCountry(pos) {
 function waterDepth(x, z) {
   // how deep the water is here (0 on land, up to 2.4m out at sea, deepening past every shoreline)
   if (x < 380) {
-    if (x > 34 && x < 56 && z < 0 && z >= -207) return 0; // mountain pass land stays dry
+    if (x > 34 && x < 56 && z < 0 && z >= -262) return 0; // mountain pass land stays dry
     let d = 0;
-    if (z > 176) d = Math.max(d, clamp((z - 176) / 10, 0, 1) * 2.4);
+    if (z > 246) d = Math.max(d, clamp((z - 246) / 10, 0, 1) * 2.4);
     d = Math.max(d, clamp((Math.max(Math.abs(x), Math.abs(z)) - WORLD) / 10, 0, 1) * 2.4);
     return d;
   }
@@ -156,7 +156,7 @@ function box(w, h, d, mat, x = 0, y = 0, z = 0, cast = true, recv = true) {
   scene.add(ground);
   // a dirt lot in one corner — the "dirty" bit
   const dirt = new THREE.Mesh(new THREE.PlaneGeometry(34, 22), M.dirt);
-  dirt.rotation.x = -Math.PI / 2; dirt.position.set(-163, 0.02, 163); dirt.receiveShadow = true;
+  dirt.rotation.x = -Math.PI / 2; dirt.position.set(-230, 0.02, 230); dirt.receiveShadow = true;
   scene.add(dirt);
 }
 
@@ -403,14 +403,18 @@ function makeHouse(x, z, faceAngle, palette) {
 }
 
 const houseLots = [];
-for (const bx of [-120, -60, 0, 60, 120]) for (const bz of [-120, -60, 0, 60, 120]) {
+for (const bx of [-180, -120, -60, 0, 60, 120, 180]) for (const bz of [-180, -120, -60, 0, 60, 120, 180]) {
   const lots = [
     { x: bx - 12, z: bz - 12, face: Math.PI },   // face -Z street
     { x: bx + 12, z: bz - 12, face: Math.PI },
     { x: bx - 12, z: bz + 12, face: 0 },         // face +Z street
     { x: bx + 12, z: bz + 12, face: 0 },
   ];
-  for (const lot of lots) houseLots.push(makeHouse(lot.x, lot.z, lot.face, pick(housePalettes)));
+  for (const lot of lots) {
+    if (lot.z < -180) continue; // north edge is mountains, no houses
+    if (lot.x > 140 && lot.z > -75 && lot.z < 75) continue; // airport grounds stay clear
+    houseLots.push(makeHouse(lot.x, lot.z, lot.face, pick(housePalettes)));
+  }
 }
 /* a few houses along the outer streets */
 for (const [x, z, f] of [[-104, -62, Math.PI / 2], [-104, 2, Math.PI / 2], [-104, 64, Math.PI / 2],
@@ -478,7 +482,7 @@ for (const r of ROADS) for (let p = -WORLD + 10; p < WORLD - 6; p += rand(13, 22
   if (Math.random() < 0.45) makeTree(p + rand(-2, 2), r + side * (ROAD_W / 2 + 4.6), Math.random() < 0.22);
 }
 for (const lot of houseLots) if (Math.random() < 0.7) makeTree(lot.x + rand(-9, 9), lot.z + rand(-11, -7), Math.random() < 0.2);
-for (let i = 0; i < 7; i++) makeTree(rand(-174, -154), rand(154, 174), Math.random() < 0.3); // dirt lot scrub
+for (let i = 0; i < 7; i++) makeTree(rand(-244, -224), rand(224, 244), Math.random() < 0.3); // dirt lot scrub
 
 const trafficLights = [];
 const intersections = []; // {x,z,off} — traffic cars stop at red lights here
@@ -865,7 +869,7 @@ for (let i = 0; i < 16; i++) {
 const copCar = spawnCar('police', 0xe8e8e8, -33.2, -52, 0);
 parkedCars.push(copCar);
 /* off-road 4x4s to find: one on the beach, one by the snowfield */
-parkedCars.push(spawnCar('offroad', 0x3a9e4f, 60, 164, 0)); // facing the ocean
+parkedCars.push(spawnCar('offroad', 0x3a9e4f, 67, 234, 0)); // on the beach by the path, facing the ocean
 const mountainTruck = spawnCar('offroad', 0xd96a2e, -40, -146, Math.PI / 2); // by the snowfield, facing east
 mountainTruck.fuel = 100;
 parkedCars.push(mountainTruck);
@@ -1134,6 +1138,8 @@ makeGasStation(-120, 120);
 makeGasStation(120, -120);
 makeGasStation(152, 28); // by the airport taxiway
 makeGasStation(COUNTRY2_OX + 60, 60);
+makeGasStation(-180, -180);
+makeGasStation(180, 180);
 
 /* ---------- new places: mountains, beach, forest, pond, desert mesas ---------- */
 function makePalm(x, z) {
@@ -1158,9 +1164,9 @@ function makePalm(x, z) {
   // MOUNTAINS along the north edge (snow caps) + foothills + a snowfield with pines
   const rockMats = [0x9aa0a4, 0x8a8d90, 0xa8a29a].map(c => new THREE.MeshStandardMaterial({ map: dirtTex, color: c, roughness: 1 }));
   const snowMat = new THREE.MeshStandardMaterial({ color: 0xf4f7fa, roughness: 0.9 });
-  for (let x = -178; x <= 178; x += rand(24, 34)) {
+  for (let x = -248; x <= 248; x += rand(24, 34)) {
     if (Math.abs(x - 45) < 48) continue; // the PASS: wide clear gap so no cone base can encroach on the road
-    const h = rand(24, 42), r = rand(17, 27), z = -188 + rand(-5, 5); // peaks sit north of the coast road, rising from the sea
+    const h = rand(24, 42), r = rand(17, 27), z = -245 + rand(-5, 5); // peaks sit north of the coast road, rising from the sea
     const cone = new THREE.Mesh(new THREE.ConeGeometry(r, h, 7), pick(rockMats));
     cone.position.set(x, h / 2 - 1, z); cone.rotation.y = rand(0, 3); scene.add(cone);
     const cap = new THREE.Mesh(new THREE.ConeGeometry(r * 0.36, h * 0.34, 7), snowMat);
@@ -1168,18 +1174,18 @@ function makePalm(x, z) {
     circleColliders.push({ x, z, r: r * 0.72, name: 'a mountain' });
   }
   const hillMat = new THREE.MeshStandardMaterial({ color: 0x6b7a5a, roughness: 1 });
-  for (let x = -170; x <= 170; x += rand(26, 36)) {
+  for (let x = -240; x <= 240; x += rand(26, 36)) {
     if (Math.abs(x - 45) < 40) continue; // pass corridor stays clear of foothills too
-    const h = rand(9, 16), r = rand(10, 16), z = -168 + rand(-3, 3); // north of the coast road, never on it
+    const h = rand(9, 16), r = rand(10, 16), z = -228 + rand(-3, 3); // north of the coast road, never on it
     const cone = new THREE.Mesh(new THREE.ConeGeometry(r, h, 8), hillMat);
     cone.position.set(x, h / 2 - 1, z); scene.add(cone);
     if (Math.random() < 0.6) circleColliders.push({ x, z, r: r * 0.7, name: 'a hill' });
   }
   const snowPlane = new THREE.Mesh(new THREE.PlaneGeometry(80, 20), snowMat);
-  snowPlane.rotation.x = -Math.PI / 2; snowPlane.position.set(-40, 0.02, -156); snowPlane.receiveShadow = true; scene.add(snowPlane);
+  snowPlane.rotation.x = -Math.PI / 2; snowPlane.position.set(-40, 0.02, -218); snowPlane.receiveShadow = true; scene.add(snowPlane);
   const pineMat = new THREE.MeshStandardMaterial({ color: 0x2e4a2e, roughness: 1 });
   for (let i = 0; i < 12; i++) {
-    const px = rand(-75, -5), pz = rand(-168, -160);
+    const px = rand(-75, -5), pz = rand(-228, -220);
     const pg = new THREE.Group();
     const pt = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.28, 1.6, 7), M.trunk);
     pt.position.y = 0.8; pt.castShadow = true; pg.add(pt);
@@ -1191,13 +1197,13 @@ function makePalm(x, z) {
     circleColliders.push({ x: px, z: pz, r: 0.45, name: 'a pine tree' });
   }
   // BEACH along the south edge: sand, palms, umbrellas, towels, beach balls
-  const sandPlane = new THREE.Mesh(new THREE.PlaneGeometry(370, 30),
+  const sandPlane = new THREE.Mesh(new THREE.PlaneGeometry(520, 30),
     new THREE.MeshStandardMaterial({ map: dirtTex, color: 0xe3c98f, roughness: 1 }));
-  sandPlane.rotation.x = -Math.PI / 2; sandPlane.position.set(0, 0.015, 168); sandPlane.receiveShadow = true; scene.add(sandPlane);
-  for (let x = -165; x <= 165; x += rand(18, 30)) makePalm(x + rand(-3, 3), rand(160, 176));
+  sandPlane.rotation.x = -Math.PI / 2; sandPlane.position.set(0, 0.015, 238); sandPlane.receiveShadow = true; scene.add(sandPlane);
+  for (let x = -240; x <= 240; x += rand(18, 30)) makePalm(x + rand(-3, 3), rand(230, 246));
   const umbColors = [0xe0671e, 0x2e9ed8, 0xe8b820, 0xd84a7a, 0x3aa84a];
   for (let i = 0; i < 6; i++) {
-    const ux = rand(-150, 150), uz = rand(163, 175);
+    const ux = rand(-230, 230), uz = rand(233, 245);
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.1, 6), M.whitePaint);
     pole.position.set(ux, 1.05, uz); scene.add(pole);
     const umb = new THREE.Mesh(new THREE.ConeGeometry(1.7, 0.7, 10), new THREE.MeshStandardMaterial({ color: pick(umbColors), roughness: 0.8 }));
@@ -1266,29 +1272,29 @@ let beachFoam = null;
     m.receiveShadow = true; scene.add(m);
   };
   // drive from the coast road down to the sand, then all along the shoreline
-  pathSeg(60, 148, 60, 179, 6);
-  pathSeg(-168, 169, 168, 169, 6);
-  makeSign(54, 152, 0, '#2e7ab8', 'BEACH');
+  pathSeg(60, 208, 60, 249, 6);
+  pathSeg(-248, 239, 248, 239, 6);
+  makeSign(54, 212, 0, '#2e7ab8', 'BEACH');
   // wet sand band + animated foam edge at the waterline
-  const wet = new THREE.Mesh(new THREE.PlaneGeometry(370, 8),
+  const wet = new THREE.Mesh(new THREE.PlaneGeometry(520, 8),
     new THREE.MeshStandardMaterial({ color: 0xb89a68, roughness: 0.55 }));
-  wet.rotation.x = -Math.PI / 2; wet.position.set(0, 0.028, 179); wet.receiveShadow = true; scene.add(wet);
-  beachFoam = new THREE.Mesh(new THREE.PlaneGeometry(370, 2.4),
+  wet.rotation.x = -Math.PI / 2; wet.position.set(0, 0.028, 249); wet.receiveShadow = true; scene.add(wet);
+  beachFoam = new THREE.Mesh(new THREE.PlaneGeometry(520, 2.4),
     new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.45, roughness: 0.4 }));
-  beachFoam.rotation.x = -Math.PI / 2; beachFoam.position.set(0, 0.045, 181.5); scene.add(beachFoam);
+  beachFoam.rotation.x = -Math.PI / 2; beachFoam.position.set(0, 0.045, 251); scene.add(beachFoam);
   // lifeguard tower
   const lg = new THREE.Group();
   const lgRed = new THREE.MeshStandardMaterial({ color: 0xb03a2e, roughness: 0.7 });
   for (const [lx, lz] of [[-1.4, -1.4], [1.4, -1.4], [-1.4, 1.4], [1.4, 1.4]]) {
     const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 5.2, 7), M.whitePaint);
     leg.position.set(lx * 0.8, 2.6, lz * 0.8); leg.rotation.z = -lx * 0.12; leg.rotation.x = lz * 0.12; leg.castShadow = true; lg.add(leg);
-    circleColliders.push({ x: 84 + lx * 0.8, z: 172 + lz * 0.8, r: 0.4, name: 'the lifeguard tower' });
+    circleColliders.push({ x: 84 + lx * 0.8, z: 242 + lz * 0.8, r: 0.4, name: 'the lifeguard tower' });
   }
   lg.add(box(4.4, 0.3, 4.4, M.whitePaint, 0, 5.1, 0));
   lg.add(box(3.2, 2.2, 3.2, new THREE.MeshStandardMaterial({ color: 0xe8e2d2, roughness: 0.8 }), 0, 6.4, 0));
   lg.add(box(3.8, 0.7, 3.8, lgRed, 0, 7.8, 0));
   lg.add(box(2.6, 1.2, 0.1, windowMat, 0, 6.6, 1.65, false));
-  lg.position.set(84, 0, 172); scene.add(lg);
+  lg.position.set(84, 0, 242); scene.add(lg);
   // shallow water you can drive/wade into (cars and planes sink here)
   const shallowMat = new THREE.MeshStandardMaterial({ color: 0x3a86c8, transparent: true, opacity: 0.5, roughness: 0.15, metalness: 0.1 });
   const shallow1 = new THREE.Mesh(new THREE.PlaneGeometry(380, 75), shallowMat);
@@ -1297,7 +1303,7 @@ let beachFoam = null;
   shallow2.rotation.x = -Math.PI / 2; shallow2.position.set(COUNTRY2_OX, 0.02, 152); scene.add(shallow2);
   // beach chairs + sandcastles near the waterline
   const chairMat = new THREE.MeshStandardMaterial({ color: 0xe8e2d2, roughness: 0.9 });
-  for (const [chx, chz] of [[-30, 172], [-24, 174], [70, 173], [76, 171], [120, 172]]) {
+  for (const [chx, chz] of [[-30, 242], [-24, 244], [70, 243], [76, 241], [120, 242]]) {
     const ch = new THREE.Group();
     const seat = box(0.9, 0.08, 1.5, chairMat, 0, 0.45, 0); seat.rotation.x = 0.5; ch.add(seat);
     const backr = box(0.9, 1.1, 0.08, chairMat, 0, 0.85, -0.55); backr.rotation.x = -0.5; ch.add(backr);
@@ -1306,7 +1312,7 @@ let beachFoam = null;
     ch.position.set(chx, 0, chz); ch.rotation.y = rand(-0.4, 0.4) + Math.PI; scene.add(ch);
   }
   const castleMat = new THREE.MeshStandardMaterial({ map: dirtTex, color: 0xd8bc88, roughness: 1 });
-  for (const [scx, scz] of [[-52, 179], [95, 180], [140, 177]]) {
+  for (const [scx, scz] of [[-52, 249], [95, 250], [140, 247]]) {
     const cg = new THREE.Group();
     const base = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.25, 0.9, 9), castleMat);
     base.position.y = 0.45; base.castShadow = true; cg.add(base);
@@ -1330,16 +1336,16 @@ let beachFoam = null;
   }
   // far backdrop peaks (beyond the hedge, for depth in the fog)
   const farMat = new THREE.MeshStandardMaterial({ color: 0x7d8aa0, roughness: 1 });
-  for (let x = -200; x <= 200; x += rand(34, 48)) {
+  for (let x = -260; x <= 260; x += rand(34, 48)) {
     if (Math.abs(x - 45) < 55) continue; // pass vista stays open
     const h = rand(38, 58), r = rand(24, 36);
     const cone = new THREE.Mesh(new THREE.ConeGeometry(r, h, 7), farMat);
-    cone.position.set(x, h / 2 - 2, -198 + rand(-6, 6)); scene.add(cone);
+    cone.position.set(x, h / 2 - 2, -268 + rand(-6, 6)); scene.add(cone);
   }
   // scree boulders scattered at the mountain bases
   const screeMat = new THREE.MeshStandardMaterial({ map: dirtTex, color: 0x9a9da2, roughness: 1 });
   for (let i = 0; i < 26; i++) {
-    const sx = rand(-175, 175), sz = rand(-172, -162), sr = rand(0.8, 2.4);
+    const sx = rand(-245, 245), sz = rand(-232, -222), sr = rand(0.8, 2.4);
     if (Math.abs(sx - 45) < 24) continue; // keep boulders off the pass road and the coast road
     const rock = new THREE.Mesh(new THREE.SphereGeometry(sr, 9, 7), screeMat);
     rock.scale.y = 0.55; rock.position.set(sx, sr * 0.32, sz); rock.rotation.y = rand(0, 3);
@@ -1347,9 +1353,9 @@ let beachFoam = null;
     if (sr > 1.3) circleColliders.push({ x: sx, z: sz, r: sr * 0.85, name: 'a boulder' });
   }
   // winding dirt trail through the foothills (past the snowfield) — built for the 4x4
-  const trailPts = [[-150, -152], [-110, -163], [-70, -150], [-30, -164], [10, -151], [50, -163], [90, -152], [130, -164], [165, -155]];
+  const trailPts = [[-150, -212], [-110, -223], [-70, -210], [-30, -224], [10, -211], [50, -223], [90, -212], [130, -224], [165, -215]];
   for (let i = 0; i < trailPts.length - 1; i++) pathSeg(trailPts[i][0], trailPts[i][1], trailPts[i + 1][0], trailPts[i + 1][1], 5);
-  makeSign(-153, -149, 0, '#7a5a34', 'TRAIL');
+  makeSign(-153, -209, 0, '#7a5a34', 'TRAIL');
 }
 
 /* ---------- mountain PASS: a clear dirt road through the range to a summit overlook ---------- */
@@ -1362,20 +1368,20 @@ let beachFoam = null;
     m.rotation.y = Math.atan2(x2 - x1, z2 - z1);
     m.receiveShadow = true; scene.add(m);
   };
-  segP(44, -138, 54, -154);
-  segP(54, -154, 40, -168);
-  segP(40, -168, 47, -182);
-  segP(47, -182, 45, -198);
-  const passLand = new THREE.Mesh(new THREE.BoxGeometry(26, 0.05, 36), M.grass);
-  passLand.position.set(45, 0.01, -196); passLand.receiveShadow = true; scene.add(passLand);
+  segP(44, -138, 56, -168);
+  segP(56, -168, 42, -205);
+  segP(42, -205, 48, -232);
+  segP(48, -232, 45, -256);
+  const passLand = new THREE.Mesh(new THREE.BoxGeometry(26, 0.05, 92), M.grass);
+  passLand.position.set(45, 0.01, -218); passLand.receiveShadow = true; scene.add(passLand);
   const pad = new THREE.Mesh(new THREE.CircleGeometry(9, 20), passMat);
-  pad.rotation.x = -Math.PI / 2; pad.position.set(45, 0.04, -198); pad.receiveShadow = true; scene.add(pad);
-  makeSign(38, -160, 0, '#7a5a34', 'PASS');
+  pad.rotation.x = -Math.PI / 2; pad.position.set(45, 0.04, -252); pad.receiveShadow = true; scene.add(pad);
+  makeSign(33, -205, 0, '#7a5a34', 'PASS');
   makeSign(37, -143, 0, '#7a5a34', 'PASS');
   // orange-topped guideposts lining the pass road so you can follow it through
   const postMat = new THREE.MeshStandardMaterial({ color: 0xe8e6df, roughness: 0.8 });
   const tipMat = new THREE.MeshStandardMaterial({ color: 0xe0671e, emissive: 0x883300, emissiveIntensity: 0.5, roughness: 0.6 });
-  for (const [gx, gz] of [[44, -138], [54, -154], [40, -168], [47, -182], [45, -198]]) {
+  for (const [gx, gz] of [[44, -138], [56, -168], [42, -205], [48, -232], [45, -252]]) {
     for (const sx of [-4.8, 4.8]) {
       const post = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 1.3, 7), postMat);
       post.position.set(gx + sx, 0.65, gz); post.castShadow = true; scene.add(post);
@@ -1963,8 +1969,9 @@ function updateFlight(dt) {
   car._spacePrev = spaceDown;
   if (gas && car._landing) car._landing = false; // throttling up cancels the landing
   if (car._takeoff && car.engineOn !== false) { car.throttle = Math.max(car.throttle, 0.85); if (pos.y > 25) car._takeoff = false; }
-  if (car._landing && !onGround) car.throttle = Math.max(0, car.throttle - dt * 0.6);
+  if (car._landing && !onGround) car.throttle = lerp(car.throttle, 0.32, 1 - Math.exp(-0.8 * dt)); // settle to a gentle approach speed
   if (onGround) car._landing = false;
+  if (onGround && !gas && !brakeKey && !car._takeoff) car.throttle *= Math.exp(-1.2 * dt); // auto-brake to a stop after touchdown
   // autopilot cruise: hands off the throttle and she holds ~53 m/s herself (SPACE handles take-off/landing)
   if (!onGround && !gas && !brakeKey && !car._landing && car.engineOn !== false && (car.fuel ?? 100) > 0) {
     car.throttle = lerp(car.throttle, 0.85, 1 - Math.exp(-0.4 * dt));
@@ -3078,7 +3085,7 @@ function loop(now) {
   for (const c of clouds) { c.position.x += dt * 0.7; if (c.position.x > 240) c.position.x = -240; }
   // gentle waves lapping the beach
   if (beachFoam) {
-    beachFoam.position.z = 181.5 + Math.sin(elapsed * 0.7) * 1.1;
+    beachFoam.position.z = 251 + Math.sin(elapsed * 0.7) * 1.1;
     beachFoam.material.opacity = 0.38 + 0.18 * Math.sin(elapsed * 0.7 + 1);
   }
   // rain/snow falls around the camera
