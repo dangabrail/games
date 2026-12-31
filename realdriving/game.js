@@ -859,7 +859,7 @@ function ejectDriver(car) {
   d.group.position.y = 0; clampToCountry(d.group.position);
   d.group.rotation.y = car.heading;
   d.group.visible = true;
-  showMsg('👋 Hey! That was my car!', 1800);
+  setTimeout(() => showMsg('👋 Hey! That was my car!', 1800), 900); // after the "Driving the..." message
 }
 
 /* ---------- airplane (enter with E like a car, fly with W/S/A/D) ---------- */
@@ -3063,8 +3063,10 @@ function updateTow(dt) {
   playerPerson.group.position.copy(car.group.position); // you ride along inside your car
   if (truck.beaconMat) truck.beaconMat.emissiveIntensity = Math.sin(elapsed * 10) > 0 ? 2.4 : 0.2;
   if (T.phase === 'arrive') {
+    T.arriveT = (T.arriveT || 0) + dt;
     const fwdC = new THREE.Vector3(Math.sin(car.heading), 0, Math.cos(car.heading));
     const hitch = car.group.position.clone().addScaledVector(fwdC, -7.5); hitch.y = 0;
+    if (T.arriveT > 25) { truck.group.position.copy(hitch); truck.heading = car.heading; truck.group.rotation.y = truck.heading; truck._spd = 0; } // stuck behind a house? just roll up
     const d = driveTowTruckToward(truck, hitch, dt, 13);
     if (d < 1.2) { T.phase = 'haul'; T.attachT = 0; thump(0.3); showMsg('🛻 Hooking up your car...', 1500); }
   } else if (T.phase === 'haul') {
