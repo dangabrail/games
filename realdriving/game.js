@@ -831,6 +831,37 @@ function spawnBoat(colorHex, x, z, heading) {
   };
 }
 
+/* ---------- drivers inside parked cars: steal their car and they bail out as pedestrians ---------- */
+function addDriver(car) {
+  const shirts = [0xc0392b, 0x2e6da4, 0x3a7d44, 0xe8b820, 0xe8e6df, 0x7a3a5c, 0x404048, 0xd97b29];
+  const pants = [0x2a2a2e, 0x4a3a2a, 0x2a3a5c, 0x6b6b72];
+  const p = makePerson(pick(shirts), pick(pants));
+  p.group.position.copy(car.group.position);
+  p.group.visible = false;
+  scene.add(p.group);
+  const inC2 = car.group.position.x > 380;
+  const ped = {
+    ...p, alongX: true, road: 0, offset: 0, dir: 1, speed: rand(1.1, 1.8), walkPhase: rand(0, 6),
+    knocked: 0, heading: 0, driverFor: car, state: 'inCar', standT: 0,
+    loX: inC2 ? COUNTRY2_OX - 100 : -100, hiX: inC2 ? COUNTRY2_OX + 100 : 100,
+  };
+  car.driver = ped;
+  pedestrians.push(ped);
+  return ped;
+}
+function ejectDriver(car) {
+  const d = car.driver;
+  if (!d || d.state !== 'inCar') return;
+  d.state = 'exiting'; d.standT = 1.6;
+  const fwdD = new THREE.Vector3(Math.sin(car.heading), 0, Math.cos(car.heading));
+  const rightD = new THREE.Vector3(Math.cos(car.heading), 0, -Math.sin(car.heading));
+  d.group.position.copy(car.group.position).addScaledVector(rightD, -2.3).addScaledVector(fwdD, 0.4);
+  d.group.position.y = 0; clampToCountry(d.group.position);
+  d.group.rotation.y = car.heading;
+  d.group.visible = true;
+  showMsg('👋 Hey! That was my car!', 1800);
+}
+
 /* ---------- airplane (enter with E like a car, fly with W/S/A/D) ---------- */
 function spawnPlane(colorHex, x, z, heading) {
   const g = new THREE.Group();
@@ -906,11 +937,15 @@ for (let i = 0; i < 16; i++) {
   const fwd = new THREE.Vector3(Math.sin(lot.faceAngle), 0, Math.cos(lot.faceAngle));
   const side = new THREE.Vector3(fwd.z, 0, -fwd.x);
   const p = new THREE.Vector3(lot.x, 0, lot.z).addScaledVector(fwd, rand(7.5, 10)).addScaledVector(side, pick([-2.6, 2.6]));
-  parkedCars.push(spawnCar(pick(parkedTypes), pick(CAR_COLORS), p.x, p.z, lot.faceAngle + Math.PI)); // nose out
+  const pc0 = spawnCar(pick(parkedTypes), pick(CAR_COLORS), p.x, p.z, lot.faceAngle + Math.PI); // nose out
+  parkedCars.push(pc0); addDriver(pc0);
 }
 /* one police SUV parked by the corner */
 const copCar = spawnCar('police', 0xe8e8e8, -33.2, -52, 0);
 parkedCars.push(copCar);
+/* a neighbour's car with its driver always parked just east of home (so you can steal it and watch them bail out) */
+const neighborCar = spawnCar('hatch', 0x2e6da4, -9, 20.5, 0);
+parkedCars.push(neighborCar); addDriver(neighborCar);
 /* off-road 4x4s to find: one on the beach, one by the snowfield */
 parkedCars.push(spawnCar('offroad', 0x3a9e4f, 67, 234, 0)); // on the beach by the path, facing the ocean
 const mountainTruck = spawnCar('offroad', 0xd96a2e, -40, -146, Math.PI / 2); // by the snowfield, facing east
@@ -1125,7 +1160,8 @@ const c2Lots = [];
     const fwd = new THREE.Vector3(Math.sin(lot.faceAngle), 0, Math.cos(lot.faceAngle));
     const side = new THREE.Vector3(fwd.z, 0, -fwd.x);
     const p = new THREE.Vector3(lot.x, 0, lot.z).addScaledVector(fwd, rand(7.5, 10)).addScaledVector(side, pick([-2.6, 2.6]));
-    parkedCars.push(spawnCar(pick(['sedan', 'hatch', 'suv', 'pickup', 'van']), pick(C2_COLORS), p.x, p.z, lot.faceAngle + Math.PI));
+    const pc1 = spawnCar(pick(['sedan', 'hatch', 'suv', 'pickup', 'van']), pick(C2_COLORS), p.x, p.z, lot.faceAngle + Math.PI);
+    parkedCars.push(pc1); addDriver(pc1);
   }
 }
 const plane2 = spawnPlane(0xe86a4a, COUNTRY2_OX + 95, 0, Math.PI / 2); // nose east, west end of runway 2
@@ -1159,6 +1195,18 @@ parkedCars.push(plane2);
 }
 
 const allVehicles = [playerCar, ...parkedCars, ...trafficCars];
+
+/* police officers hidden in police cars — they get out and come for you when close */
+const officers = [];
+for (const pc of policeCars) {
+  const p = makePerson(0x1f2a44, 0x181c24);
+  p.group.position.copy(pc.group.position);
+  p.group.visible = false;
+  scene.add(p.group);
+  const off = { ...p, car: pc, state: 'inCar', walkPhase: 0 };
+  pc.officer = off;
+  officers.push(off);
+}
 
 /* ---------- gas stations ⛽ (stop in the zone, tank fills automatically) ---------- */
 const gasStations = [];
@@ -1463,6 +1511,67 @@ let beachFoam = null;
   }
 }
 
+/* ---------- JAIL at (150,-185): smash the barred window (F x4) to escape ---------- */
+let jailLight = null;
+{
+  const brickMat = new THREE.MeshStandardMaterial({ map: dirtTex, color: 0xa88a7a, roughness: 0.95 });
+  const barMat = new THREE.MeshStandardMaterial({ color: 0x3a3f46, roughness: 0.45, metalness: 0.6 });
+  const jail = new THREE.Group();
+  const seg = (cx, cz, w, h, d, y0 = 0) => { const m = box(w, h, d, brickMat, cx, y0 + h / 2, cz); jail.add(m); return m; };
+  seg(-7.8, 7, 6.4, 4.2, 0.3);
+  seg(3.8, 7, 14.4, 4.2, 0.3);
+  seg(-4, 7, 1.2, 0.9, 0.3, 0);
+  seg(-4, 7, 1.2, 2.0, 0.3, 2.2);
+  seg(0, -7, 22, 4.2, 0.3);
+  seg(-11, 0, 0.3, 4.2, 14);
+  seg(11, 0, 0.3, 4.2, 14);
+  jail.add(box(21.4, 0.1, 13.4, M.concrete, 0, 0.05, 0, false));
+  jail.add(box(21.4, 0.18, 13.4, new THREE.MeshStandardMaterial({ color: 0xe6e0d2, roughness: 1 }), 0, 4.05, 0, false));
+  const jroof = pitchedRoof(22.6, 14.6, 2.4, new THREE.MeshStandardMaterial({ color: 0x5d4a52, roughness: 0.95 }));
+  jroof.position.y = 4.2; jail.add(jroof);
+  jail.add(box(1.6, 2.6, 0.15, M.darkMetal, 2, 1.3, 7.1, false));
+  for (let i = 0; i < 4; i++) {
+    const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 2.6, 6), barMat);
+    bar.position.set(1.45 + i * 0.37, 1.3, 7.22); jail.add(bar);
+  }
+  const jailSignTex = canvasTexture(256, (cg, s) => {
+    cg.fillStyle = '#2e3238'; cg.fillRect(0, 0, s, s);
+    cg.fillStyle = '#fff'; cg.font = 'bold 84px sans-serif'; cg.textAlign = 'center'; cg.textBaseline = 'middle';
+    cg.fillText('JAIL', s / 2, s / 2 + 4);
+  });
+  const jsign = new THREE.Mesh(new THREE.PlaneGeometry(5, 1.7), new THREE.MeshStandardMaterial({ map: jailSignTex, side: THREE.DoubleSide }));
+  jsign.position.set(0, 3.5, 7.2); jail.add(jsign);
+  const bars = new THREE.Group();
+  for (let i = 0; i < 5; i++) {
+    const vb = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.3, 6), barMat);
+    vb.position.set(-4.45 + i * 0.225, 1.55, 7); bars.add(vb);
+  }
+  bars.add(box(1.2, 0.08, 0.08, barMat, -4, 1.15, 7, false));
+  bars.add(box(1.2, 0.08, 0.08, barMat, -4, 1.95, 7, false));
+  jail.add(bars);
+  jail.add(box(2.2, 0.5, 1.1, M.darkMetal, -8.5, 0.45, 3, false));
+  jail.add(box(2.05, 0.2, 0.95, new THREE.MeshStandardMaterial({ color: 0xe8e2d2, roughness: 1 }), -8.5, 0.8, 3, false));
+  jail.add(box(0.9, 0.14, 0.5, M.whitePaint, -9.2, 0.95, 3, false));
+  jail.add(box(1.8, 0.08, 1.0, M.darkMetal, 0, 0.75, 1, false));
+  jail.add(box(0.18, 0.7, 0.18, M.darkMetal, 0, 0.37, 1, false));
+  const toilet = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.38, 0.55, 10), M.whitePaint);
+  toilet.position.set(9.5, 0.28, 5.5); jail.add(toilet);
+  jail.add(box(0.7, 0.9, 0.35, M.whitePaint, 9.5, 1.0, 5.85, false));
+  jail.add(box(0.9, 0.85, 0.6, M.whitePaint, 8.2, 0.43, -5.5, false));
+  jail.position.set(150, 0, -185); scene.add(jail);
+  jailLight = new THREE.PointLight(0xffd9a0, 0, 18, 1.5);
+  jailLight.position.set(150, 3.4, -185); scene.add(jailLight);
+  houseBounds.push({ minX: 139, maxX: 161, minZ: -192, maxZ: -178 });
+  houseColliders.push({ minX: 139, maxX: 145.4, minZ: -178.33, maxZ: -177.67, name: 'the jail' });
+  houseColliders.push({ minX: 146.6, maxX: 161, minZ: -178.33, maxZ: -177.67, name: 'the jail' });
+  houseColliders.push({ minX: 138.67, maxX: 139.33, minZ: -192, maxZ: -178, name: 'the jail' });
+  houseColliders.push({ minX: 160.67, maxX: 161.33, minZ: -192, maxZ: -178, name: 'the jail' });
+  houseColliders.push({ minX: 139, maxX: 161, minZ: -192.33, maxZ: -191.67, name: 'the jail' });
+  const winCol = { x: 146, z: -178, r: 0.8, name: 'jail bars' };
+  circleColliders.push(winCol);
+  jailWindow = { pos: new THREE.Vector3(146, 1.5, -178), hp: 4, broken: false, escaped: false, bars, col: winCol };
+}
+
 /* ---------- people ---------- */
 function makePerson(shirtColor, pantsColor) {
   const g = new THREE.Group();
@@ -1619,6 +1728,7 @@ let nearCar = null;
 let punchT = 0;
 let carriedPickable = null, nearPickable = null;
 let gameOverTimer = 0, gameOverReason = '';
+let arrestT = 0; // police tackle progress when an officer is on you
 let bombStock = 5; // you carry 5 bombs; each one takes 5 seconds to reload
 const bombs = [], scorches = [];
 let nearDoor = null;
@@ -1934,6 +2044,13 @@ function updateFoot(dt) {
     const b = h.bounds;
     if (gp.x > b.minX && gp.x < b.maxX && gp.z > b.minZ && gp.z < b.maxZ) insideHouse = h;
   }
+  if (jailLight) jailLight.intensity = (gp.x > 139 && gp.x < 161 && gp.z > -192 && gp.z < -178) ? 14 : 0;
+  if (jailWindow && jailWindow.broken && !jailWindow.escaped && gp.z > -176) {
+    jailWindow.escaped = true;
+    showMsg('🏃 You escaped from jail! The police are coming — keep moving!', 3200);
+    wanted = 1;
+    for (const c of policeCars) if (!c.exploded && !(driving && currentCar === c)) c.chasing = true;
+  }
   // nearest pick-up-able prop (garbage can / cone / hydrant) for J
   nearPickable = null;
   if (!carriedPickable) {
@@ -2187,7 +2304,7 @@ function updateTraffic(dt, t) {
     else for (const c of policeCars) if (c.chasing) updatePoliceChase(c, dt, t);
   }
   for (const car of trafficCars) {
-    if (car.chasing || car.exploded) continue;
+    if (car.chasing || car.exploded || car._arrestParked) continue;
     const wps = car.loop;
     const target = wps[car.wpIndex % wps.length];
     const pos = car.group.position;
@@ -2252,11 +2369,127 @@ function updateTraffic(dt, t) {
     }
   }
 }
+/* ---------- police officers on foot + arrest + jail ---------- */
+let jailWindow = null;
+function breakJailWindow() {
+  jailWindow.broken = true;
+  jailWindow.bars.visible = false;
+  jailWindow.col.disabled = true;
+  const jp = jailWindow.pos.clone(); jp.y = 1.5;
+  sparks(jp, 30);
+  noiseBurst(0.3, 0.4, 3000); thump(0.4);
+  showMsg('💥 Window smashed — climb out and RUN! (south)', 2800);
+}
+function sendToJail() {
+  if (jailWindow && jailWindow.broken) {
+    jailWindow.broken = false; jailWindow.hp = 4; jailWindow.escaped = false;
+    jailWindow.bars.visible = true; jailWindow.col.disabled = false;
+  }
+  playerPerson.group.position.set(150, 0, -182);
+  playerPerson.group.rotation.y = -0.78;
+  personVelY = 0; grounded = true;
+  for (const off of officers) {
+    off.state = 'inCar'; off.group.visible = false;
+    off.car._arrestParked = false;
+    if (wanted > 0 && !(driving && currentCar === off.car)) off.car.chasing = true;
+  }
+  hornSound();
+  showMsg("🚔 YOU'RE IN JAIL! Smash the barred window with F (4 hits) to escape!", 4200);
+}
+function updateOfficers(dt) {
+  const pp = driving ? currentCar.group.position : playerPerson.group.position;
+  let nearOfficer = false;
+  for (const off of officers) {
+    const car = off.car, gp = off.group.position;
+    if (off.state === 'inCar') {
+      gp.copy(car.group.position); gp.y = car.group.position.y;
+      if (wanted > 0 && !car.exploded && !(driving && currentCar === car)) {
+        const d = Math.hypot(pp.x - car.group.position.x, pp.z - car.group.position.z);
+        if (d < 7) {
+          off.state = 'chase';
+          const rightO = new THREE.Vector3(Math.cos(car.heading), 0, -Math.sin(car.heading));
+          gp.copy(car.group.position).addScaledVector(rightO, -2.3); gp.y = 0; clampToCountry(gp);
+          off.group.visible = true;
+          car._arrestParked = true; car.chasing = false; car.vel.set(0, 0, 0);
+          showMsg('🚔 An officer is after you — RUN! (Shift)', 2200);
+          hornSound();
+        }
+      }
+      continue;
+    }
+    if (off.state === 'chase') {
+      const dx = pp.x - gp.x, dz = pp.z - gp.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist > 26 || (driving && dist > 14)) { off.state = 'return'; continue; }
+      if (dist > 0.7) {
+        gp.x += dx / dist * 6.4 * dt; gp.z += dz / dist * 6.4 * dt;
+        off.group.rotation.y = Math.atan2(dx, dz);
+        off.walkPhase += dt * 11;
+      }
+      collideHouses(gp, { x: 0, z: 0 }, 0.35, [{ dx: 0, dz: 0 }]);
+      resolveCircle(gp, 0.42, 'obstacle');
+      clampToCountry(gp);
+      if (!driving && dist < 1.7) {
+        arrestT = Math.min(1, arrestT + dt * 1.15);
+        nearOfficer = true;
+        off.armL.rotation.x = -1.25; off.armR.rotation.x = -1.25; // reaching to grab you
+      }
+      continue;
+    }
+    if (off.state === 'return') {
+      const dx = car.group.position.x - gp.x, dz = car.group.position.z - gp.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist < 2.6) {
+        off.state = 'inCar'; off.group.visible = false;
+        car._arrestParked = false;
+        if (wanted > 0 && !(driving && currentCar === off.car)) car.chasing = true;
+        continue;
+      }
+      gp.x += dx / dist * 4.8 * dt; gp.z += dz / dist * 4.8 * dt;
+      off.group.rotation.y = Math.atan2(dx, dz);
+      off.walkPhase += dt * 9;
+      collideHouses(gp, { x: 0, z: 0 }, 0.35, [{ dx: 0, dz: 0 }]);
+      resolveCircle(gp, 0.42, 'obstacle');
+      clampToCountry(gp);
+    }
+  }
+  for (const off of officers) {
+    if (off.state === 'inCar') continue;
+    const sw = Math.sin(off.walkPhase || 0) * 0.7;
+    if (!(off.state === 'chase' && arrestT > 0.05)) {
+      off.armL.rotation.x = -sw * 0.7; off.armR.rotation.x = sw * 0.7;
+    }
+    off.legL.rotation.x = sw; off.legR.rotation.x = -sw;
+  }
+  if (!nearOfficer) arrestT = Math.max(0, arrestT - dt * 1.8);
+  if (arrestT >= 1 && !driving) { arrestT = 0; sendToJail(); }
+}
+
 function updatePedestrians(dt) {
   for (const ped of pedestrians) {
     const gp = ped.group.position;
     if (ped.dead) { // killed by a thrown garbage can / cone / beach ball — they stay down
       ped.group.rotation.x = lerp(ped.group.rotation.x, Math.PI / 2, 1 - Math.exp(-8 * dt));
+      continue;
+    }
+    if (ped.state === 'exiting') {
+      ped.standT -= dt;
+      ped.armL.rotation.x = -2.3; ped.armR.rotation.x = -2.3; // arms up: "Hey, that's my car!"
+      if (ped.standT <= 0) {
+        // become a normal pedestrian on the nearest sidewalk
+        const inC2 = gp.x > 380;
+        const xLines = inC2 ? [-60, 0, 60].map(r => COUNTRY2_OX + r) : ROADS;
+        const zLines = inC2 ? [-60, 0, 60] : ROADS;
+        let bestLine = zLines[0], bestD = 1e9, alongX = true;
+        for (const r of xLines) { const dd = Math.abs(gp.x - r); if (dd < bestD) { bestD = dd; bestLine = r; alongX = false; } }
+        for (const r of zLines) { const dd = Math.abs(gp.z - r); if (dd < bestD) { bestD = dd; bestLine = r; alongX = true; } }
+        ped.alongX = alongX; ped.road = bestLine;
+        ped.offset = 8.7 * (alongX ? (gp.z >= bestLine ? 1 : -1) : (gp.x >= bestLine ? 1 : -1));
+        if (alongX) gp.z = bestLine + ped.offset; else gp.x = bestLine + ped.offset;
+        ped.dir = Math.random() < 0.5 ? -1 : 1;
+        ped.state = 'walk';
+        ped.armL.rotation.x = 0; ped.armR.rotation.x = 0;
+      }
       continue;
     }
     if (ped.knocked > 0) {
@@ -2268,8 +2501,8 @@ function updatePedestrians(dt) {
     if (ped.alongX) {
       gp.x += ped.dir * ped.speed * dt;
       ped.heading = ped.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
-      if (gp.x > 100) ped.dir = -1;
-      if (gp.x < -100) ped.dir = 1;
+      if (gp.x > (ped.hiX ?? 100)) ped.dir = -1;
+      if (gp.x < (ped.loX ?? -100)) ped.dir = 1;
     } else {
       gp.z += ped.dir * ped.speed * dt;
       ped.heading = ped.dir > 0 ? 0 : Math.PI;
@@ -2320,12 +2553,12 @@ function dropBomb(dir = 1) { // dir=1 forward (B), dir=-1 backward (Q)
   const car = currentCar;
   const isP = !!car.isPlane;
   const fwd = new THREE.Vector3(Math.sin(car.heading), 0, Math.cos(car.heading));
-  const start = car.group.position.clone().addScaledVector(fwd, isP ? 0 : -dir * car.spec.len * 0.45);
-  start.y = car.group.position.y + (isP ? 1.0 : 0.6);
+  const start = car.group.position.clone().addScaledVector(fwd, isP ? 0 : dir * car.spec.len * 0.45);
+  start.y = car.group.position.y + (isP ? 1.0 : 1.6); // chucked out like on foot, not dropped underneath
   const vel = isP
     ? fwd.clone().multiplyScalar((car._flySpeed || 0) + dir * 8).setY(car.vy || 0)
-    : car.vel.clone().multiplyScalar(0.3).addScaledVector(fwd, dir * 9); // thrown forward/backward with a lob
-  if (!isP) vel.y += 2.2;
+    : car.vel.clone().multiplyScalar(0.55).addScaledVector(fwd, dir * 10); // thrown forward/backward with a lob
+  if (!isP) vel.y += 4.5;
   spawnBombMesh(start, vel, isP ? 0 : 2.0);
   noiseBurst(0.1, 0.15, 1200);
   showMsg('💣 Bomb away!', 900);
@@ -2531,6 +2764,13 @@ function updateExplosions(dt) {
       if (driving && car === currentCar) showMsg('💥💥 100% DAMAGE — GET OUT (E)! 5 seconds!', 2500);
       else showMsg('💥 A car is about to explode!', 1800);
     }
+    if (car.fuse > 0 && waterDepth(car.group.position.x, car.group.position.z) > 0.4) {
+      // dunked in water at 100%: it cools the wreck — damage settles at 95%, fuse cancelled
+      if (car.damage > 95) car.damage = 95;
+      car.fuse = 0; car._tick = 99;
+      if (driving && car === currentCar) showMsg('💦 Water cooled it! Damage down to 95% — still get it repaired (R / tow truck)', 2600);
+      else if (!driving && playerPerson.group.position.distanceTo(car.group.position) < 12) showMsg('💦 The water cooled it — damage down to 95%!', 2000);
+    }
     if (car.fuse > 0) {
       car.fuse -= dt;
       const fp2 = car.group.position.clone();
@@ -2650,6 +2890,20 @@ function doPunch() {
       noiseBurst(0.15, 0.3, 1800); thump(0.25);
       shake = Math.max(shake, 0.15);
       showMsg(`👊 You dented the ${carLabel(nearCar)}!`, 1300);
+      return;
+    }
+  }
+  // jail window bars: smash them with F to escape
+  if (jailWindow && !jailWindow.broken) {
+    const jw = jailWindow.pos;
+    const dxj = jw.x - gp.x, dzj = jw.z - gp.z;
+    if (Math.hypot(dxj, dzj) < 2.4 && dxj * fwdX + dzj * fwdZ > 0.3) {
+      jailWindow.hp--;
+      const jp = jw.clone(); jp.y = 1.5;
+      sparks(jp, 10);
+      noiseBurst(0.18, 0.35, 2400); thump(0.3);
+      if (jailWindow.hp <= 0) breakJailWindow();
+      else showMsg(`🔨 The bars bend… ${jailWindow.hp} more hit${jailWindow.hp === 1 ? '' : 's'}!`, 1300);
       return;
     }
   }
@@ -2870,7 +3124,7 @@ function toggleCar() {
     if (car.isPlane && (car.group.position.y > 0.4 || (car._flySpeed || 0) > 2)) {
       showMsg('✈️ Land the airplane first, then get out!'); return;
     }
-    if (car.vel.length() > 1.2) { showMsg('Slow down to get out!'); return; }
+    if (car.vel.length() > 1.2 && !(car.fuse > 0)) { showMsg('Slow down to get out!'); return; } // fuse lit? jump out at speed!
     // step out on the left side of the car
     const fwd = new THREE.Vector3(Math.sin(car.heading), 0, Math.cos(car.heading));
     const right = new THREE.Vector3(Math.cos(car.heading), 0, -Math.sin(car.heading));
@@ -2892,6 +3146,7 @@ function toggleCar() {
     currentCar = nearCar;
     currentCar.heading = currentCar.group.rotation.y;
     currentCar.engineOn = true; // key turns, engine starts
+    ejectDriver(currentCar); // if someone was sitting in it, they bail out as a pedestrian
     currentCar._evacT = 0; currentCar._evacTick = 99;
     if (currentCar.isPlane) {
       currentCar.throttle = 0; currentCar.vy = 0; currentCar._flySpeed = 0;
@@ -2915,11 +3170,15 @@ function updatePrompt() {
   if (!started) { el.classList.add('hidden'); return; }
   let text = '';
   if (driving) {
-    text = currentCar.isPlane
+    text = (currentCar.fuse > 0)
+      ? `💥 EXPLODING IN ${Math.max(0, Math.ceil(currentCar.fuse))}s — PRESS E TO GET OUT!`
+      : currentCar.isPlane
       ? (currentCar.group.position.y < 0.4
           ? '✈️ Press SPACE to take off · E to get out'
           : (currentCar._landing ? '✈️ Landing… press SPACE to go around' : '✈️ Flying — press SPACE to land'))
       : (currentCar.vel.length() < 1.2 ? 'Press E to get out and walk' : '');
+  } else if (arrestT > 0.12) {
+    text = `🚔 POLICE ARE ARRESTING YOU ${Math.round(arrestT * 100)}% — RUN! (Shift to sprint)`;
   } else if (carriedPickable) {
     text = `Press J to throw the ${carriedPickable.kind}!`;
   } else if (nearDoor) {
@@ -3268,6 +3527,7 @@ function loop(now) {
     try { updateEvacuation(dt); } catch (e) { if (!window.__evacErr) { window.__evacErr = 1; console.error('evacuation update failed', e); } }
     try { updatePickables(dt); } catch (e) { if (!window.__pickErr) { window.__pickErr = 1; console.error('pickable update failed', e); } }
     try { updateTow(dt); } catch (e) { if (!window.__towErr) { window.__towErr = 1; console.error('tow update failed', e); } }
+    try { updateOfficers(dt); } catch (e) { if (!window.__copErr) { window.__copErr = 1; console.error('officer update failed', e); } }
     // refuel while stopped at a gas station (driving it, or parked at the pumps on foot)
     try {
       const rc = driving ? currentCar : nearCar;
