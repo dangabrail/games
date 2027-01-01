@@ -701,6 +701,20 @@ const CAR_TYPES = {
   limo:     { label: 'Stretch Limo', len: 9.5, wid: 2.0, h: 1.6, cabinH: 0.7, accel: 12, maxSpeed: 48, grip: 9 },
   supercar: { label: 'Hyperion GT', len: 4.6, wid: 2.0, h: 1.15, cabinH: 0.45, accel: 26, maxSpeed: 78, grip: 12.5, downforce: 0.09 },
 };
+// 🛒 494 generated shop cars (gen1..gen494): body styles cycle through the everyday shapes,
+// but speed, acceleration, grip and downforce climb steadily — each one a bit pricier & better than the last.
+{
+  const BASES = ['sedan', 'hatch', 'suv', 'pickup', 'van', 'taxi', 'offroad', 'buggy', 'rocket', 'monster', 'limo', 'supercar', 'police'];
+  for (let i = 1; i <= 494; i++) {
+    const b = CAR_TYPES[BASES[(i - 1) % BASES.length]], t = i / 494;
+    CAR_TYPES['gen' + i] = {
+      label: 'Gen ' + i, len: b.len, wid: b.wid, h: b.h, cabinH: b.cabinH,
+      accel: 8 + t * 20, maxSpeed: 34 + t * 48, grip: 9 + t * 5,
+      downforce: t > 0.55 ? (t - 0.55) * 0.2 : 0,
+      ...(b.offroadSpeed ? { offroadSpeed: b.offroadSpeed, offroadDrag: b.offroadDrag } : {}),
+    };
+  }
+}
 const CAR_COLORS = [0xb8bcc2, 0xe8e6df, 0x2e2e33, 0x8a1f1f, 0x1f4d8a, 0x3a6b4f, 0x707a84, 0xd8b23a, 0x5a4632, 0x7a3a5c, 0x9aa2a8, 0x26436b];
 
 function makeCarMesh(type, colorHex) {
@@ -1083,6 +1097,21 @@ const SHOP_CARS = [
   { id: 'limo', name: '🥂 Stretch Limo', price: 2500, color: 0x1c1e22, blurb: '9.5 metres of pure luxury' },
   { id: 'supercar', name: '🏎️ Hyperion GT', price: 5000, color: 0xe8b820, blurb: 'The fastest car in the world (here)' },
 ];
+// …plus 494 more, each a bit pricier and a bit better than the one before (500 cars total!)
+{
+  const ADJ = ['Apex', 'Velocity', 'Nebula', 'Quantum', 'Zenith', 'Vertex', 'Vortex', 'Tempest', 'Titan', 'Turbo', 'Ultra', 'Vivid', 'Voyager', 'Wraith', 'Xenon', 'Yonder', 'Zephyr', 'Onyx', 'Orbit', 'Pulse', 'Raptor', 'Rebel', 'Sable', 'Solar', 'Stealth', 'Stratos'];
+  const NOUN = ['Falcon', 'Comet', 'Viper', 'Phantom', 'Spectre', 'Drifter', 'Ranger', 'Stallion', 'Cobra', 'Puma', 'Lynx', 'Orion', 'Vega', 'Atlas', 'Blaze', 'Drift', 'Kestrel', 'Mamba', 'Regal'];
+  for (let i = 1; i <= 494; i++) {
+    const price = 5250 + (i - 1) * 75 + Math.floor(((i - 1) * (i - 1)) / 8);
+    const col = new THREE.Color().setHSL((i * 0.618) % 1, 0.72, 0.55).getHex();
+    SHOP_CARS.push({
+      id: 'gen' + i,
+      name: `${ADJ[Math.floor((i - 1) / 19)]} ${NOUN[(i - 1) % 19]}`,
+      price, color: col,
+      blurb: `Collector's edition #${i} of 494 — faster & pricier than the last`,
+    });
+  }
+}
 function loadSaved(key, fallback) { try { const v = localStorage.getItem(key); return v === null ? fallback : JSON.parse(v); } catch (e) { return fallback; } }
 function saveSaved(key, val) { try { localStorage.setItem(key, JSON.stringify(val)); } catch (e) {} }
 let money = Math.max(0, loadSaved('rs3dMoney', 0) || 0);
@@ -1109,9 +1138,10 @@ function applyCarSelection(id, fromLoad = false) {
   return true;
 }
 if (selectedCarId !== 'sedan') applyCarSelection(selectedCarId, true); // your saved car greets you in the driveway
-function renderShop() {
+function renderShop(force = false) {
   $('shopMoney').textContent = `💰 $${money.toLocaleString()} — earn $50 for every school lesson you finish 🎓`;
   const shopBtn = $('shopBtn'); if (shopBtn) shopBtn.textContent = `🛒 Shop $${money.toLocaleString()}`;
+  if (!force && $('shop').classList.contains('hidden')) return; // 500 rows: only rebuild the list when the shop is actually open
   const list = $('shopList'); list.innerHTML = '';
   for (const c of SHOP_CARS) {
     const spec = CAR_TYPES[c.id];
@@ -1128,7 +1158,7 @@ function renderShop() {
     list.appendChild(row);
   }
 }
-function openShop() { renderShop(); $('shop').classList.remove('hidden'); }
+function openShop() { renderShop(true); $('shop').classList.remove('hidden'); }
 $('shopBtn')?.addEventListener('click', () => { openShop(); canvas.focus(); });
 $('startShopBtn')?.addEventListener('click', () => openShop());
 $('shopClose').addEventListener('click', () => { $('shop').classList.add('hidden'); if (started) canvas.focus(); });
