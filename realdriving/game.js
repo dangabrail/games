@@ -1099,7 +1099,7 @@ function applyCarSelection(id, fromLoad = false) {
   scene.remove(old.group);
   if (!fromLoad && typeof allVehicles !== 'undefined') { const ai = allVehicles.indexOf(old); if (ai >= 0) allVehicles[ai] = nc; }
   playerCar = nc;
-  if (currentCar === old) currentCar = nc;
+  if (!fromLoad && currentCar === old) currentCar = nc; // (load-time: currentCar isn't declared yet — short-circuit avoids the TDZ)
   selectedCarId = id;
   saveEconomy();
   return true;
