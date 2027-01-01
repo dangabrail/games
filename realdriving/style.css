@@ -36,10 +36,19 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0c0f14; fon
 #msg.show { opacity: 1; }
 #schoolBtn { margin-top: 10px; background: #2e5a88; color: #eef1f6; border: 1px solid var(--accent); border-radius: 12px; padding: 12px 26px; font-size: 1.05rem; font-weight: 700; cursor: pointer; }
 #schoolBtn:hover { filter: brightness(1.15); }
-#schoolCard { position: absolute; left: 50%; top: 58px; transform: translateX(-50%); width: min(640px, 94vw); background: rgba(13,17,26,.92); border: 2px solid var(--accent); border-radius: 16px; padding: 12px 16px; backdrop-filter: blur(6px); z-index: 7; text-align: center; box-shadow: 0 10px 34px rgba(0,0,0,.5); }
-#schoolTitle { font-weight: 800; font-size: 1.18rem; color: var(--accent); }
-#schoolDesc { margin-top: 5px; line-height: 1.5; font-size: 1.02rem; color: #eef1f6; }
-#schoolProg { margin-top: 6px; font-size: 1rem; font-weight: 700; color: #ffd9a0; font-variant-numeric: tabular-nums; }
+#schoolCard { position: absolute; left: 50%; top: 58px; transform: translateX(-50%); width: min(640px, 94vw); background: rgba(13,17,26,.88); border: 2px solid var(--accent); border-radius: 14px; padding: 8px 14px; backdrop-filter: blur(6px); z-index: 7; text-align: center; box-shadow: 0 8px 26px rgba(0,0,0,.45); }
+#schoolTitle { font-weight: 800; font-size: 1.1rem; color: var(--accent); }
+#schoolDesc { margin-top: 3px; line-height: 1.4; font-size: .98rem; color: #eef1f6; }
+#schoolProg { margin-top: 4px; font-size: .98rem; font-weight: 700; color: #ffd9a0; font-variant-numeric: tabular-nums; }
+#startShopBtn { margin-top: 10px; background: #1c2433; color: #eef1f6; border: 1px solid var(--accent); border-radius: 12px; padding: 10px 22px; font-size: .98rem; font-weight: 700; cursor: pointer; }
+#startShopBtn:hover { filter: brightness(1.2); }
+#shop { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(5,8,13,.55); padding: 16px; z-index: 9; }
+#shopMoney { font-size: 1.1rem; font-weight: 800; color: #ffd97a; }
+#shopList { display: flex; flex-direction: column; gap: 8px; margin: 12px 0 16px; }
+.shopItem { background: #1c2433; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; display: flex; justify-content: space-between; align-items: center; gap: 10px; text-align: left; }
+.shopItem small { color: #aab3c5; }
+.shopItem button { background: #2e5a88; color: #fff; border: 1px solid var(--accent); border-radius: 9px; padding: 8px 14px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+.shopItem button:disabled { background: #39424e; color: #8a94a2; border-color: #555; cursor: default; }
 .schoolBtns { margin-top: 9px; display: flex; gap: 8px; justify-content: center; }
 .schoolBtns button { background: #1c2433; color: #eef1f6; border: 1px solid var(--line); border-radius: 9px; padding: 7px 14px; font-size: .9rem; cursor: pointer; }
 .schoolBtns button:hover { border-color: var(--accent); }

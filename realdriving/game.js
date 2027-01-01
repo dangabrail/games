@@ -691,7 +691,12 @@ const CAR_TYPES = {
   plane: { label: 'Airplane', len: 12, wid: 13, h: 3, cabinH: 0, accel: 10, maxSpeed: 65, grip: 0 },
   offroad: { label: 'Off-Road 4x4', len: 4.3, wid: 1.9, h: 2.0, cabinH: 0.55, accel: 9, maxSpeed: 36, grip: 9, offroadSpeed: 0.95, offroadDrag: 0.35 },
   boat: { label: 'Speedboat', len: 7.5, wid: 2.6, h: 1.8, cabinH: 0, accel: 15, maxSpeed: 38, grip: 6 },
-  boat: { label: 'Speedboat', len: 7.5, wid: 2.6, h: 1.8, cabinH: 0, accel: 15, maxSpeed: 38, grip: 6 },
+  // 🛒 shop cars (buy with lesson money — faster/weirder than the everyday cars)
+  buggy:    { label: 'Dune Buggy', len: 3.9, wid: 1.85, h: 1.6, cabinH: 0.55, accel: 18, maxSpeed: 55, grip: 14, offroadSpeed: 0.98, offroadDrag: 0.3 },
+  rocket:   { label: 'Rocket Racer', len: 4.4, wid: 1.8, h: 1.25, cabinH: 0.5, accel: 22, maxSpeed: 68, grip: 11 },
+  monster:  { label: 'Monster Truck', len: 5.6, wid: 2.35, h: 2.5, cabinH: 1.0, accel: 16, maxSpeed: 52, grip: 12, offroadSpeed: 0.92, offroadDrag: 0.38 },
+  limo:     { label: 'Stretch Limo', len: 9.5, wid: 2.0, h: 1.6, cabinH: 0.7, accel: 12, maxSpeed: 48, grip: 9 },
+  supercar: { label: 'Hyperion GT', len: 4.6, wid: 2.0, h: 1.15, cabinH: 0.45, accel: 26, maxSpeed: 78, grip: 12.5 },
 };
 const CAR_COLORS = [0xb8bcc2, 0xe8e6df, 0x2e2e33, 0x8a1f1f, 0x1f4d8a, 0x3a6b4f, 0x707a84, 0xd8b23a, 0x5a4632, 0x7a3a5c, 0x9aa2a8, 0x26436b];
 
@@ -702,7 +707,7 @@ function makeCarMesh(type, colorHex) {
   const glass = new THREE.MeshStandardMaterial({ color: 0x18242f, roughness: 0.08, metalness: 0.7 });
   const trim = new THREE.MeshStandardMaterial({ color: 0x24262a, roughness: 0.7 });
   const L = spec.len, W = spec.wid;
-  const bodyY = type === 'offroad' ? 0.88 : 0.62; // lifted suspension on the 4x4
+  const bodyY = (type === 'offroad' || type === 'monster' || type === 'buggy') ? 0.88 : 0.62; // lifted suspension on the big/off-road ones
   const body = box(W, 0.62, L, paint, 0, bodyY, 0); g.add(body);
   // sloped hood + rear deck (front = +Z)
   const hood = box(W * 0.94, 0.16, L * 0.3, paint, 0, bodyY + 0.36, L * 0.33); hood.rotation.x = 0.1; g.add(hood);
@@ -756,7 +761,7 @@ function makeCarMesh(type, colorHex) {
   }
   g.add(box(0.52, 0.26, 0.04, M.whitePaint, 0, 0.48, -L / 2 - 0.16, false)); // rear plate
   // wheels (front pair get steering pivots)
-  const wheelR = type === 'offroad' ? 0.48 : (type === 'suv' || type === 'pickup' || type === 'van' ? 0.4 : 0.34);
+  const wheelR = type === 'monster' ? 0.58 : type === 'offroad' ? 0.48 : (type === 'buggy' || type === 'suv' || type === 'pickup' || type === 'van' ? 0.4 : 0.34);
   const tyreMat = new THREE.MeshStandardMaterial({ color: 0x1b1b1d, roughness: 0.95 });
   const hubMat = new THREE.MeshStandardMaterial({ color: 0xb9bcc0, roughness: 0.3, metalness: 0.8 });
   const mkWheel = (x, z, steered) => {
@@ -804,6 +809,36 @@ function makeCarMesh(type, colorHex) {
     lightBar.position.set(0, bodyY + 0.31 + spec.cabinH + 0.22, cabinZ);
     g.add(lightBar);
     lightBar.userData = { red, blue };
+  }
+  // 🛒 weird shop-car decorations
+  if (type === 'rocket') {
+    const chrome = new THREE.MeshStandardMaterial({ color: 0xd8dee2, roughness: 0.25, metalness: 0.85 });
+    const nose = new THREE.Mesh(new THREE.ConeGeometry(0.42, 1.1, 12), chrome);
+    nose.rotation.x = Math.PI / 2; nose.position.set(0, bodyY + 0.25, L / 2 + 0.55); nose.castShadow = true; g.add(nose);
+    for (const sx of [-1, 1]) {
+      const fin = box(0.08, 0.65, 1.1, paint, sx * (W / 2 - 0.12), bodyY + 0.75, -L / 2 + 0.7, false);
+      fin.rotation.z = sx * -0.35; g.add(fin);
+      const exh = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.17, 0.6, 10), chrome);
+      exh.rotation.x = Math.PI / 2; exh.position.set(sx * W * 0.26, bodyY + 0.15, -L / 2 - 0.3); g.add(exh);
+    }
+  } else if (type === 'monster') {
+    const spare = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 0.34, 16), trim);
+    spare.rotation.x = Math.PI / 2; spare.position.set(0, bodyY + 0.5, -L / 2 - 0.3); spare.castShadow = true; g.add(spare);
+    for (const sx of [-1, 1]) g.add(box(0.16, 1.0, 0.16, trim, sx * W * 0.32, 0.8, L / 2 + 0.35, false)); // bull bar
+    g.add(box(W * 0.82, 0.16, 0.16, trim, 0, 1.25, L / 2 + 0.35, false));
+    g.add(box(W * 0.8, 0.14, 0.14, trim, 0, bodyY + 0.31 + spec.cabinH + 0.3, cabinZ, false)); // roof rack bar
+  } else if (type === 'limo') {
+    const chrome = new THREE.MeshStandardMaterial({ color: 0xd8dee2, roughness: 0.25, metalness: 0.85 });
+    g.add(box(W + 0.06, 0.14, L * 0.9, chrome, 0, bodyY + 0.05, 0, false)); // chrome side stripe
+    g.add(box(0.9, 0.09, 1.6, chrome, 0, bodyY + 0.31 + spec.cabinH + 0.18, cabinZ + cabinLen * 0.3, false)); // roof rail bit
+  } else if (type === 'supercar') {
+    for (const sx of [-1, 1]) g.add(box(0.1, 0.35, 0.1, trim, sx * W * 0.3, bodyY + 0.55, -L / 2 + 0.35, false));
+    g.add(box(W * 0.95, 0.08, 0.5, trim, 0, bodyY + 0.95, -L / 2 + 0.35, false)); // rear spoiler wing
+    g.add(box(W + 0.04, 0.18, L * 0.94, trim, 0, 0.32, 0, false)); // low side skirt
+  } else if (type === 'buggy') {
+    for (const sx of [-1, 1]) g.add(box(0.12, 0.12, cabinLen * 0.9, trim, sx * W * 0.42, bodyY + 0.31 + spec.cabinH + 0.25, cabinZ, false)); // roll bars
+    g.add(box(W * 0.85, 0.12, 0.12, trim, 0, bodyY + 0.31 + spec.cabinH + 0.25, cabinZ + cabinLen * 0.42, false));
+    g.add(box(W * 0.85, 0.14, 0.14, trim, 0, 0.95, L / 2 + 0.3, false)); // front bumper bar
   }
   g.traverse(o => { if (o.isMesh) { o.castShadow = true; } });
   return { group: g, wheels, spec, lightBar, paintMat: paint };
@@ -951,7 +986,7 @@ const HOME_SPAWN = (() => {
   const p = new THREE.Vector3(homeLot.x, 0, homeLot.z).addScaledVector(homeFwd, homeLot.D / 2 + 3.6);
   return { x: p.x, z: p.z, heading: homeLot.faceAngle + Math.PI }; // nose facing the house
 })();
-const playerCar = spawnCar('sedan', 0x9e2b25, HOME_SPAWN.x, HOME_SPAWN.z, HOME_SPAWN.heading);
+let playerCar = spawnCar('sedan', 0x9e2b25, HOME_SPAWN.x, HOME_SPAWN.z, HOME_SPAWN.heading);
 playerCar.driven = true;
 playerCar.fuel = 100;
 { // welcome mat + HOME sign so you know which house is yours
@@ -1033,6 +1068,73 @@ for (const [bx, bz] of [
 ]) spawnPatrolCop(bx, bz);
 /* every police car in the neighbourhood (parked cruiser + patrolling cruiser) */
 const policeCars = [...parkedCars, ...trafficCars].filter(c => c.type === 'police');
+/* ---------- 🛒 SHOP & MONEY: earn $100 every 5 school lessons; everything you own is SAVED on this device ---------- */
+const SHOP_CARS = [
+  { id: 'sedan', name: 'Everyday Sedan', price: 0, color: 0x9e2b25, blurb: 'Your trusty first car' },
+  { id: 'buggy', name: '🏜️ Dune Buggy', price: 300, color: 0xe8762a, blurb: 'Light, grippy, flies over sand & grass' },
+  { id: 'rocket', name: '🚀 Rocket Racer', price: 500, color: 0xd8dee2, blurb: 'Chrome nose cone, fins, VERY fast' },
+  { id: 'monster', name: '🚜 Monster Truck', price: 1200, color: 0x3a7d44, blurb: 'Huge wheels — goes anywhere, crushes the dunes' },
+  { id: 'limo', name: '🥂 Stretch Limo', price: 2500, color: 0x1c1e22, blurb: '9.5 metres of pure luxury' },
+  { id: 'supercar', name: '🏎️ Hyperion GT', price: 5000, color: 0xe8b820, blurb: 'The fastest car in the world (here)' },
+];
+function loadSaved(key, fallback) { try { const v = localStorage.getItem(key); return v === null ? fallback : JSON.parse(v); } catch (e) { return fallback; } }
+function saveSaved(key, val) { try { localStorage.setItem(key, JSON.stringify(val)); } catch (e) {} }
+let money = Math.max(0, loadSaved('rs3dMoney', 0) || 0);
+let lessonsDoneTotal = Math.max(0, loadSaved('rs3dLessonsDone', 0) || 0);
+let ownedCars = loadSaved('rs3dOwnedCars', ['sedan']);
+if (!Array.isArray(ownedCars) || !ownedCars.includes('sedan')) ownedCars = ['sedan'];
+let selectedCarId = loadSaved('rs3dSelectedCar', 'sedan');
+if (!SHOP_CARS.some(c => c.id === selectedCarId) || !ownedCars.includes(selectedCarId)) selectedCarId = 'sedan';
+function saveEconomy() { saveSaved('rs3dMoney', money); saveSaved('rs3dOwnedCars', ownedCars); saveSaved('rs3dSelectedCar', selectedCarId); saveSaved('rs3dLessonsDone', lessonsDoneTotal); }
+function applyCarSelection(id, fromLoad = false) {
+  const cat = SHOP_CARS.find(c => c.id === id);
+  if (!cat || !ownedCars.includes(id)) return false;
+  if (playerCar.type === id) { selectedCarId = id; saveEconomy(); return true; }
+  const old = playerCar;
+  const nc = spawnCar(id, cat.color, old.group.position.x, old.group.position.z, old.heading);
+  nc.heading = old.heading; nc.group.rotation.y = old.heading;
+  nc.damage = old.damage || 0; nc.fuel = old.fuel ?? 100; nc.engineOn = old.engineOn !== false; nc.driven = true;
+  scene.remove(old.group);
+  if (!fromLoad && typeof allVehicles !== 'undefined') { const ai = allVehicles.indexOf(old); if (ai >= 0) allVehicles[ai] = nc; }
+  playerCar = nc;
+  if (currentCar === old) currentCar = nc;
+  selectedCarId = id;
+  saveEconomy();
+  return true;
+}
+if (selectedCarId !== 'sedan') applyCarSelection(selectedCarId, true); // your saved car greets you in the driveway
+function renderShop() {
+  $('shopMoney').textContent = `💰 $${money.toLocaleString()} — earn $100 for every 5 school lessons finished 🎓`;
+  const shopBtn = $('shopBtn'); if (shopBtn) shopBtn.textContent = `🛒 Shop $${money.toLocaleString()}`;
+  const list = $('shopList'); list.innerHTML = '';
+  for (const c of SHOP_CARS) {
+    const spec = CAR_TYPES[c.id];
+    const row = document.createElement('div'); row.className = 'shopItem';
+    const owned = ownedCars.includes(c.id), selected = selectedCarId === c.id;
+    row.innerHTML = `<b>${c.name}</b> — ${c.blurb}<br><small>Top speed ~${Math.round(spec.maxSpeed * 3.6)} km/h · ` +
+      (owned ? (selected ? '✅ YOU\'RE DRIVING THIS' : '') : `$${c.price.toLocaleString()}`) + `</small>`;
+    const btn = document.createElement('button');
+    if (selected) { btn.textContent = '✅ Selected'; btn.disabled = true; }
+    else if (owned) { btn.textContent = 'Drive this'; btn.onclick = () => { applyCarSelection(c.id); renderShop(); showMsg(`🚗 Now driving the ${c.name}!`, 2000); hornSound(); }; }
+    else { btn.textContent = `Buy $${c.price.toLocaleString()}`; btn.disabled = money < c.price;
+      btn.onclick = () => { if (money < c.price) return; money -= c.price; ownedCars.push(c.id); saveEconomy(); applyCarSelection(c.id); renderShop(); showMsg(`🎉 You bought the ${c.name}!`, 2400); hornSound(); }; }
+    row.appendChild(btn);
+    list.appendChild(row);
+  }
+}
+function openShop() { renderShop(); $('shop').classList.remove('hidden'); }
+$('shopBtn')?.addEventListener('click', () => { openShop(); canvas.focus(); });
+$('startShopBtn')?.addEventListener('click', () => openShop());
+$('shopClose').addEventListener('click', () => { $('shop').classList.add('hidden'); if (started) canvas.focus(); });
+function earnLessonMoney() { // called on every completed lesson: $100 per 5 finished
+  lessonsDoneTotal++;
+  const due = lessonsDoneTotal % 5 === 0;
+  if (due) money += 100;
+  saveEconomy();
+  renderShop();
+  return due;
+}
+renderShop();
 let wanted = 0, escapeT = 0, catchRisk = 0, lastReinforceAt = -99, waterWelcomed = false;
 let seatbeltOn = false, lightsOn = false, leftSignal = false, rightSignal = false, sigAccum = 0, sigLastHeading = 0;
 function spawnPoliceReinforcements(n) {
@@ -2315,7 +2417,7 @@ function updateLightsSignals() {
     [p.x - fx * halfLen + rx * halfWid, p.z - fz * halfLen + rz * halfWid], // rear right
   ];
   sigRig.children.forEach((s, i) => {
-    if (i < 4) { s.position.set(corners[i][0], p.y + 0.95, corners[i][1]); s.visible = blink && (i % 2 === 0 ? leftSignal : rightSignal); }
+    if (i < 4) { s.position.set(corners[i][0], p.y + 0.95, corners[i][1]); s.visible = blink && (i % 2 === 0 ? rightSignal : leftSignal); } // corners[0,2] are the car's right side (code's "right" vector points driver's-left) — blink the CORRECT side
     else { // brake lights at the rear corners
       const c = corners[i - 2]; // i=4 -> rear-left (corners[2]), i=5 -> rear-right (corners[3])
       s.position.set(c[0], p.y + 0.95, c[1]);
@@ -4952,6 +5054,7 @@ function startLesson(idx) {
   $('schoolTitle').textContent = `🎓 Lesson ${lessonIdx + 1}/1000 — ${L.title}`;
   $('schoolDesc').textContent = L.desc;
   $('schoolProg').textContent = '';
+  $('schoolArrow').classList.add('hidden');
   try { localStorage.setItem('realistic3dSchoolIdx', String(lessonIdx)); } catch (e) {}
   showMsg(`🎓 Lesson ${lessonIdx + 1}: ${L.title}`, 2200);
 }
@@ -4968,7 +5071,8 @@ function advanceLesson() {
 function completeLesson() {
   if (lessonState.doneT > 0) return;
   lessonState.doneT = 1.4;
-  showMsg('✅ Lesson complete! Well done!', 1300);
+  const paid = earnLessonMoney(); // 💰 $100 for every 5 lessons finished (saved forever)
+  showMsg(paid ? '✅ Lesson complete! 💰 +$100 bonus (every 5 lessons) — spend it in the 🛒 Shop!' : '✅ Lesson complete! Well done!', 1800);
   noiseBurst(0.2, 0.18, 1800); thump(0.3);
 }
 function updateSchool(dt) {
@@ -5094,6 +5198,21 @@ function updateSchool(dt) {
       prog = S.stopT > 0.15 ? '🛑 Handbrake on — feel her slow!' : '🚨 Speed up past 20 km/h, then hold SPACE (handbrake)';
       done = S.stopT > 0.6; break;
   }
+  // 🧭 direction arrow: clear guidance to the lesson target without blocking your view
+  {
+    let at = null;
+    if (L.type === 'goto' || L.type === 'park') at = { x: L.x, z: L.z };
+    else if (L.type === 'stopsign') at = { x: TRAIN_CX - 20, z: TRAIN_CZ + 7 };
+    else if (L.type === 'slalom') at = SCHOOL_SLALOM[Math.min(S.gate || 0, SCHOOL_SLALOM.length - 1)];
+    const arrowEl = $('schoolArrow');
+    if (at) {
+      const dx = at.x - p.x, dz = at.z - p.z, dist = Math.hypot(dx, dz);
+      const rel = wrapPi(Math.atan2(dx, dz) - camYaw);
+      arrowEl.classList.remove('hidden');
+      $('schoolArrowIcon').style.transform = `rotate(${rel * 180 / Math.PI}deg)`;
+      $('schoolArrowDist').textContent = `${Math.round(dist)} m`;
+    } else arrowEl.classList.add('hidden');
+  }
   if (prog !== S.lastProg) { S.lastProg = prog; $('schoolProg').textContent = prog; }
   S.lastX = p.x; S.lastZ = p.z; S.prevH = h; S.prevEngine = currentCar.engineOn; S.prevCam = camMode;
   if (done) completeLesson();
@@ -5146,6 +5265,7 @@ function enterSchoolTeleport() { // 🎓 into the training ground: your car on t
 function exitSchoolTeleport() { // back home to the driveway, free driving
   schoolMode = false;
   $('schoolCard').classList.add('hidden');
+  $('schoolArrow').classList.add('hidden');
   playerCar.group.position.set(HOME_SPAWN.x, 0, HOME_SPAWN.z);
   playerCar.heading = HOME_SPAWN.heading; playerCar.group.rotation.y = HOME_SPAWN.heading;
   playerCar.group.rotation.x = 0; playerCar.group.rotation.z = 0;

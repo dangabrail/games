@@ -19,6 +19,7 @@
     <div id="topbar">
       <div class="brand"><strong>Realistic 3D Game</strong><span id="modeVal">🚗 Driving</span><span id="weatherVal">☀️ Sunny</span></div>
       <div id="topbtns">
+        <button id="shopBtn" type="button">🛒 Shop $0</button>
         <button id="towBtn" type="button">🛻 Tow truck</button>
         <button id="engineBtn" type="button">⏻ Engine: ON</button>
         <button id="helpBtn" type="button">? Help</button>
@@ -52,6 +53,10 @@
       <div id="schoolDesc"></div>
       <div id="schoolProg"></div>
       <div class="schoolBtns"><button id="schoolSkip" type="button">Next lesson ⏭</button><button id="schoolExit" type="button">Exit school 🚗</button></div>
+    </div>
+    <div id="schoolArrow" class="hidden" style="position:absolute;right:16px;top:170px;z-index:7;text-align:center;pointer-events:none;">
+      <div id="schoolArrowIcon" style="font-size:2.2rem;line-height:1;text-shadow:0 2px 8px rgba(0,0,0,.7)">⬆</div>
+      <div id="schoolArrowDist" style="font-weight:800;color:#ffd9a0;text-shadow:0 1px 6px #000">0 m</div>
     </div>
 
     <div id="touch" aria-hidden="true">
@@ -119,6 +124,16 @@
     </div>
   </div>
 
+  <div id="shop" class="hidden">
+    <div class="card">
+      <h2>🛒 Car Shop</h2>
+      <p id="shopMoney">💰 $0</p>
+      <p>Earn <b>$100 for every 5 school lessons</b> you finish 🎓 — then buy weird, wonderful, much faster cars. Everything you buy is <b>saved</b> on this device.</p>
+      <div id="shopList"></div>
+      <button id="shopClose" type="button">Back to driving</button>
+    </div>
+  </div>
+
   <div id="start">
     <div class="card start-card">
       <h1>Realistic 3D Game</h1>
@@ -136,11 +151,12 @@
       <p class="nonitro">No nitro. No weapons. Just the street.</p>
       <button id="playBtn" type="button">Start driving</button>
       <button id="schoolBtn" type="button">🎓 Driving School — 1,000 lessons</button>
-      <p class="version">Version <span id="version">0.32.1</span></p>
+      <button id="startShopBtn" type="button">🛒 Car Shop</button>
+      <p class="version">Version <span id="version">0.33.0</span></p>
     </div>
   </div>
 </div>
-<script type="module" src="game.js?v=75"></script>
+<script type="module" src="game.js?v=76"></script>
 <script>
   fetch('../VERSION?t=' + Date.now(), { cache: 'no-store' })
     .then(function (r) { return r.text(); })
