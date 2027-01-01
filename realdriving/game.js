@@ -5159,7 +5159,7 @@ function updateGPS() {
   if (!gpsGroup) {
     gpsGroup = new THREE.Group();
     gpsMat = new THREE.MeshBasicMaterial({ color: 0x22aaff, transparent: true, opacity: 0.85 });
-    const discGeo = new THREE.CylinderGeometry(0.55, 0.55, 0.09, 12);
+    const discGeo = new THREE.CylinderGeometry(0.8, 0.8, 0.12, 12);
     for (let i = 0; i < 46; i++) { const d = new THREE.Mesh(discGeo, gpsMat); gpsGroup.add(d); gpsDiscs.push(d); }
     gpsRing = new THREE.Mesh(new THREE.RingGeometry(1.5, 1.95, 28), gpsMat);
     gpsRing.rotation.x = -Math.PI / 2; gpsGroup.add(gpsRing);
@@ -5181,7 +5181,7 @@ function updateGPS() {
   const n = gpsDiscs.length;
   for (let i = 0; i < n; i++) {
     const t = (i + 0.5) / n;
-    gpsDiscs[i].position.set(p.x + (at.x - p.x) * t, 0.07, p.z + (at.z - p.z) * t);
+    gpsDiscs[i].position.set(p.x + (at.x - p.x) * t, 0.12, p.z + (at.z - p.z) * t);
   }
   gpsMat.opacity = 0.65 + 0.3 * Math.sin(elapsed * 4);
   gpsRing.position.set(at.x, 0.08, at.z);

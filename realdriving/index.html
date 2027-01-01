@@ -54,7 +54,7 @@
       <div id="schoolProg"></div>
       <div class="schoolBtns"><button id="schoolSkip" type="button">Next lesson ⏭</button><button id="schoolExit" type="button">Exit school 🚗</button></div>
     </div>
-    <div id="schoolArrow" class="hidden" style="position:absolute;right:16px;top:170px;z-index:7;text-align:center;pointer-events:none;">
+    <div id="schoolArrow" class="hidden" style="position:absolute;right:16px;top:238px;z-index:7;text-align:center;pointer-events:none;">
       <div id="schoolArrowIcon" style="font-size:2.2rem;line-height:1;text-shadow:0 2px 8px rgba(0,0,0,.7)">⬆</div>
       <div id="schoolArrowDist" style="font-weight:800;color:#ffd9a0;text-shadow:0 1px 6px #000">0 m</div>
     </div>
@@ -152,11 +152,11 @@
       <button id="playBtn" type="button">Start driving</button>
       <button id="schoolBtn" type="button">🎓 Driving School — 1,000 lessons</button>
       <button id="startShopBtn" type="button">🛒 Car Shop</button>
-      <p class="version">Version <span id="version">0.33.5</span></p>
+      <p class="version">Version <span id="version">0.33.6</span></p>
     </div>
   </div>
 </div>
-<script type="module" src="game.js?v=81"></script>
+<script type="module" src="game.js?v=82"></script>
 <script>
   fetch('../VERSION?t=' + Date.now(), { cache: 'no-store' })
     .then(function (r) { return r.text(); })
