@@ -695,17 +695,19 @@ const CAR_TYPES = {
   boat: { label: 'Speedboat', len: 7.5, wid: 2.6, h: 1.8, cabinH: 0, accel: 15, maxSpeed: 38, grip: 6 },
   // 🛒 shop cars (buy with lesson money — faster/weirder than the everyday cars)
   buggy:    { label: 'Dune Buggy', len: 3.9, wid: 1.85, h: 1.6, cabinH: 0.55, accel: 18, maxSpeed: 55, grip: 14, offroadSpeed: 0.98, offroadDrag: 0.3 },
-  rocket:   { label: 'Rocket Racer', len: 4.4, wid: 1.8, h: 1.25, cabinH: 0.5, accel: 22, maxSpeed: 68, grip: 11 },
+  rocket:   { label: 'Rocket Racer', len: 4.4, wid: 1.8, h: 1.25, cabinH: 0.5, accel: 22, maxSpeed: 68, grip: 11, downforce: 0.07 },
   monster:  { label: 'Monster Truck', len: 5.6, wid: 2.35, h: 2.5, cabinH: 1.0, accel: 16, maxSpeed: 52, grip: 12, offroadSpeed: 0.92, offroadDrag: 0.38 },
   limo:     { label: 'Stretch Limo', len: 9.5, wid: 2.0, h: 1.6, cabinH: 0.7, accel: 12, maxSpeed: 48, grip: 9 },
-  supercar: { label: 'Hyperion GT', len: 4.6, wid: 2.0, h: 1.15, cabinH: 0.45, accel: 26, maxSpeed: 78, grip: 12.5 },
+  supercar: { label: 'Hyperion GT', len: 4.6, wid: 2.0, h: 1.15, cabinH: 0.45, accel: 26, maxSpeed: 78, grip: 12.5, downforce: 0.09 },
 };
 const CAR_COLORS = [0xb8bcc2, 0xe8e6df, 0x2e2e33, 0x8a1f1f, 0x1f4d8a, 0x3a6b4f, 0x707a84, 0xd8b23a, 0x5a4632, 0x7a3a5c, 0x9aa2a8, 0x26436b];
 
 function makeCarMesh(type, colorHex) {
   const spec = CAR_TYPES[type];
   const g = new THREE.Group();
-  const paint = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.32, metalness: 0.55 });
+  const paint = (type === 'supercar' || type === 'rocket' || type === 'limo')
+    ? new THREE.MeshPhysicalMaterial({ color: colorHex, roughness: 0.28, metalness: 0.65, clearcoat: 1, clearcoatRoughness: 0.12 }) // ✨ showroom clearcoat shine on the fancy cars
+    : new THREE.MeshStandardMaterial({ color: colorHex, roughness: (type === 'monster' || type === 'buggy') ? 0.5 : 0.32, metalness: (type === 'monster' || type === 'buggy') ? 0.3 : 0.55 });
   const glass = new THREE.MeshStandardMaterial({ color: 0x18242f, roughness: 0.08, metalness: 0.7 });
   const trim = new THREE.MeshStandardMaterial({ color: 0x24262a, roughness: 0.7 });
   const L = spec.len, W = spec.wid;
@@ -754,8 +756,9 @@ function makeCarMesh(type, colorHex) {
   g.add(box(W * 0.98, 0.3, 0.18, trim, 0, 0.42, L / 2 + 0.05));
   g.add(box(W * 0.98, 0.3, 0.18, trim, 0, 0.42, -L / 2 - 0.05));
   g.add(box(W * 0.55, 0.22, 0.06, trim, 0, bodyY + 0.18, L / 2 + 0.02));
-  const headMat = new THREE.MeshStandardMaterial({ color: 0xf5eed2, emissive: 0xffedb8, emissiveIntensity: 0.9 });
-  const tailMat = new THREE.MeshStandardMaterial({ color: 0xa01818, emissive: 0xd02020, emissiveIntensity: 0.7 });
+  const fancy = type === 'supercar' || type === 'rocket';
+  const headMat = new THREE.MeshStandardMaterial({ color: 0xf5eed2, emissive: 0xffedb8, emissiveIntensity: fancy ? 2.2 : 0.9 });
+  const tailMat = new THREE.MeshStandardMaterial({ color: 0xa01818, emissive: 0xd02020, emissiveIntensity: fancy ? 1.8 : 0.7 });
   for (const sx of [-1, 1]) {
     g.add(box(0.42, 0.16, 0.06, headMat, sx * W * 0.33, bodyY + 0.22, L / 2 + 0.03, false));
     g.add(box(0.42, 0.15, 0.06, tailMat, sx * W * 0.33, bodyY + 0.24, -L / 2 - 0.03, false));
@@ -768,9 +771,9 @@ function makeCarMesh(type, colorHex) {
   const hubMat = new THREE.MeshStandardMaterial({ color: 0xb9bcc0, roughness: 0.3, metalness: 0.8 });
   const mkWheel = (x, z, steered) => {
     const pivot = new THREE.Group(); pivot.position.set(x, wheelR, z);
-    const tyre = new THREE.Mesh(new THREE.CylinderGeometry(wheelR, wheelR, 0.26, 16), tyreMat);
+    const tyre = new THREE.Mesh(new THREE.CylinderGeometry(wheelR, wheelR, fancy ? 0.38 : 0.26, 16), tyreMat); // wide performance tyres on the fast cars
     tyre.rotation.z = Math.PI / 2; tyre.castShadow = true; pivot.add(tyre);
-    const hub = new THREE.Mesh(new THREE.CylinderGeometry(wheelR * 0.55, wheelR * 0.55, 0.28, 10), hubMat);
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(wheelR * (fancy ? 0.68 : 0.55), wheelR * (fancy ? 0.68 : 0.55), fancy ? 0.4 : 0.28, 10), hubMat);
     hub.rotation.z = Math.PI / 2; pivot.add(hub);
     g.add(pivot);
     return { pivot, tyre, hub, steered };
@@ -2390,11 +2393,13 @@ function toggleSignal(side) {
   doorSound();
   showMsg(leftSignal ? '⬅ Left signal ON' : rightSignal ? '➡ Right signal ON' : '⬅➡ Signals OFF', 1300);
 }
-let lightRig = null, sigRig = null;
+let lightRig = null, sigRig = null, underglow = null;
 function updateLightsSignals() {
   if (!lightRig) {
     lightRig = new THREE.SpotLight(0xfff2cc, 0, 75, 0.55, 0.5, 1.2);
     scene.add(lightRig); scene.add(lightRig.target);
+    underglow = new THREE.PointLight(0x00e5ff, 0, 10, 1.6); // ✨ neon underglow for the fancy shop cars
+    scene.add(underglow);
     sigRig = new THREE.Group();
     const m = new THREE.MeshBasicMaterial({ color: 0xffaa00 });
     for (let i = 0; i < 4; i++) { const s = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), m); s.visible = false; sigRig.add(s); }
@@ -2402,11 +2407,19 @@ function updateLightsSignals() {
     for (let i = 0; i < 2; i++) { const s = new THREE.Mesh(new THREE.SphereGeometry(0.15, 8, 6), brakeMat); s.visible = false; sigRig.add(s); }
     scene.add(sigRig);
   }
-  if (!driving) { lightRig.intensity = 0; sigRig.children.forEach(s => s.visible = false); return; }
+  if (!driving) { lightRig.intensity = 0; if (underglow) underglow.intensity = 0; sigRig.children.forEach(s => s.visible = false); return; }
   const car = currentCar, p = car.group.position, h = car.heading;
   const fx = Math.sin(h), fz = Math.cos(h), rx = fz, rz = -fx;
   const halfLen = (car.spec.len || 4.5) / 2, halfWid = (car.spec.wid || 1.9) / 2;
   lightRig.intensity = lightsOn ? 90 : 0;
+  if (underglow) {
+    const glowCar = car.type === 'supercar' || car.type === 'rocket';
+    underglow.intensity = glowCar ? 16 : 0;
+    if (glowCar) {
+      underglow.color.set(car.type === 'supercar' ? 0x00e5ff : 0xff7a1a);
+      underglow.position.set(p.x, p.y + 0.35, p.z);
+    }
+  }
   if (lightsOn) {
     lightRig.position.set(p.x + fx * halfLen, p.y + 1.1, p.z + fz * halfLen);
     lightRig.target.position.set(p.x + fx * 32, p.y, p.z + fz * 32);
@@ -2564,7 +2577,8 @@ function updateDriving(dt) {
   const offroad = !onRoad(car.group.position.x, car.group.position.z) && !onSidewalk(car.group.position.x, car.group.position.z);
   const maxSpeed = spec.maxSpeed * (offroad ? (spec.offroadSpeed ?? 0.45) : 1) * damageFactor;
 
-  if (gas && fwdSpeed < maxSpeed) car.vel.addScaledVector(fwd, spec.accel * damageFactor * dt * (fwdSpeed < 0 ? 2.2 : 1));
+  const aeroTaper = fwdSpeed > 0 ? 1 - 0.55 * clamp(fwdSpeed / spec.maxSpeed, 0, 1) : 1; // 🌬 air drag: acceleration naturally tapers off near top speed, like a real car
+  if (gas && fwdSpeed < maxSpeed) car.vel.addScaledVector(fwd, spec.accel * damageFactor * aeroTaper * dt * (fwdSpeed < 0 ? 2.2 : 1));
   if (brakeKey) {
     if (fwdSpeed > 0.6) car.vel.addScaledVector(fwd, -20 * dt);
     else if (fwdSpeed > -11 && (car.fuel ?? 100) > 0 && car.engineOn !== false) car.vel.addScaledVector(fwd, -spec.accel * 0.75 * dt); // no fuel / engine off = no reverse either (braking above still works)
@@ -2574,7 +2588,8 @@ function updateDriving(dt) {
   car.vel.multiplyScalar(Math.max(0, 1 - drag * dt * 0.55));
   if (!gas && !brakeKey && Math.abs(fwdSpeed) < 0.4) car.vel.multiplyScalar(Math.max(0, 1 - 3 * dt));
   // grip: kill lateral slide unless handbraking
-  const grip = (handbrake ? 1.1 : spec.grip) * weatherGrip; // rain/snow = slippery
+  const downforce = spec.downforce ? clamp(Math.abs(fwdSpeed) * spec.downforce, 0, 6) : 0; // 🏎 fast cars press harder into the road at speed
+  const grip = (handbrake ? 1.1 : spec.grip + downforce) * weatherGrip; // rain/snow = slippery
   const latAfter = latSpeed * Math.exp(-grip * dt);
   car.vel.addScaledVector(right, latAfter - latSpeed);
   // steering: less at speed, more with handbrake
@@ -2703,6 +2718,13 @@ function updateDriving(dt) {
     puff(rear, 0xcccccc, 0.6, rand(0.5, 0.9), new THREE.Vector3(rand(-0.4, 0.4), rand(0.4, 1), rand(-0.4, 0.4)));
   }
   if (offroad && speedAbs > 4) shake = Math.max(shake, 0.12);
+  // 🔥 exhaust flames when the fast cars are really pushing it
+  if ((car.type === 'supercar' || car.type === 'rocket') && gas && fwdSpeed > 18 && Math.random() < dt * 30) {
+    const rear = pos.clone().addScaledVector(fwd, -spec.len * 0.52);
+    rear.y = pos.y + 0.5;
+    puff(rear, 0xff8c2a, 0.4, 0.22, fwd.clone().multiplyScalar(-6).add(new THREE.Vector3(0, 0.6, 0)));
+  }
+  if ((car.type === 'supercar' || car.type === 'rocket') && speedAbs > 40) shake = Math.max(shake, clamp((speedAbs - 40) / spec.maxSpeed, 0, 1) * 0.09); // speed shimmer
 
   // engine audio
   if (engineOsc && car.engineOn === false) engineGain.gain.value = 0;
@@ -4713,6 +4735,11 @@ function updateCamera(dt) {
   if (driving) {
     const car = currentCar;
     const speedAbs = car.isPlane ? (car._flySpeed || 0) : car.vel.length(); // plane speed lives in _flySpeed, not vel
+    { // 🏎 speed sensation: the faster the fancy cars go, the wider the view feels (like a real racing camera)
+      const fancyCar = car.type === 'supercar' || car.type === 'rocket';
+      const targetFov = fancyCar ? 75 + clamp(speedAbs / car.spec.maxSpeed, 0, 1) * 13 : 75;
+      if (Math.abs(camera.fov - targetFov) > 0.05) { camera.fov = lerp(camera.fov, targetFov, 1 - Math.exp(-4 * dt)); camera.updateProjectionMatrix(); }
+    }
     if (camMode === 3) {
       // front view: camera ahead of the car, looking back at its grille/headlights
       camFrontYaw = angleLerp(camFrontYaw, car.heading + camYawOff, 1 - Math.exp(-5 * dt));
@@ -4775,6 +4802,7 @@ function updateCamera(dt) {
     // ease the drag offset back behind the car while driving fast
     if (speedAbs > 4) camYawOff = lerp(camYawOff, 0, dt * 0.8);
   } else {
+    if (camera.fov !== 75) { camera.fov = 75; camera.updateProjectionMatrix(); }
     const gp = playerPerson.group.position;
     // in jail: camera sits BEHIND you at head height inside the cell (not up on the roof looking down)
     const inJail = gp.x > 139 && gp.x < 161 && gp.z > -192 && gp.z < -178;
