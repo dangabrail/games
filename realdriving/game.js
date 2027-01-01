@@ -110,6 +110,7 @@ const ROADS = [-210, -150, -90, -30, 30, 90, 150, 210]; // road centre lines (x 
 const COUNTRY2_OX = 700;                 // second country sits 700m east across the ocean
 const WATER_CX = 420, WATER_CZ = 180, WATER_HALF = 124; // the Water City: a floating platform city in the south-east ocean
 const TRAIN_CX = 0, TRAIN_CZ = -293; // 🎓 Driving School training ground: a cone-course platform in the north ocean (no city, no traffic)
+const bridges = []; // [0]=home causeway, [1]=country-2 bridge — bomb either one and it COLLAPSES into the sea
 function regionOx(x) { return x > 560 ? COUNTRY2_OX : (x > 340 ? WATER_CX : 0); }
 const BRIDGE2 = { ax: 536, az: 184, bx: 614, bz: 128 }; // Water City east edge -> country-2 south-west shore
 function bridge2Frame(x, z) {
@@ -129,8 +130,8 @@ function waterDepth(x, z) {
   if (Math.abs(x - TRAIN_CX) < 94 && z > -339 && z < -249) return 0; // Driving School training deck is dry
   if (x > COUNTRY2_OX + 84 && x < COUNTRY2_OX + 216 && z > -34 && z < 34) return 0; // country-2 airport grounds (runway/apron) are solid — planes land ON them, never fall through
   if (x > 158 && x < 182 && z > -64 && z < 64) return 0; // home runway is solid too
-  if (x > 244 && x < 304 && z > WATER_CZ - 8 && z < WATER_CZ + 8) return 0; // bridge causeway to the Water City is dry
-  if (onBridge2(x, z, 8)) return 0; // Water City -> country-2 bridge is dry
+  if (x > 244 && x < 304 && z > WATER_CZ - 8 && z < WATER_CZ + 8 && !(bridges[0] && bridges[0].collapsed)) return 0; // causeway (unless collapsed!)
+  if (onBridge2(x, z, 8) && !(bridges[1] && bridges[1].collapsed)) return 0; // Water City -> country-2 bridge (unless collapsed!)
   if (x < 380) {
     if (x > 34 && x < 56 && z < 0 && z >= -262) return 0; // mountain pass land stays dry
     let d = 0;
@@ -154,10 +155,10 @@ const pedestrians = [];
 const clouds = [];
 
 function onRoad(x, z) {
-  if (onBridge2(x, z, 8)) return true; // bridge to country 2
+  if (onBridge2(x, z, 8) && !(bridges[1] && bridges[1].collapsed)) return true; // bridge to country 2
   { const [al, pe, L] = bridge2Frame(x, z); if (al > L - 5 && al < L + 42 && Math.abs(pe) < 8) return true; } // paved landing road into country 2
   if (x > 500 && x < 552 && Math.abs(z - (WATER_CZ + 4)) < 8) return true; // deck connector road to the country-2 bridge
-  if (x > 200 && x < 304 && Math.abs(z - WATER_CZ) < ROAD_W / 2 + 1) return true; // bridge approach road + causeway
+  if (x > 200 && x < 304 && Math.abs(z - WATER_CZ) < ROAD_W / 2 + 1 && (x < 245 || !(bridges[0] && bridges[0].collapsed))) return true; // bridge approach road + causeway (collapsed span is sea now)
   const ox = regionOx(x);
   if (ox === WATER_CX) {
     const lines = [-90, -30, 30, 90];
@@ -167,7 +168,7 @@ function onRoad(x, z) {
   return ROADS.some(r => Math.abs(x - r) < ROAD_W / 2 + 1) || ROADS.some(r => Math.abs(z - r) < ROAD_W / 2 + 1);
 }
 function onSidewalk(x, z) {
-  if (onBridge2(x, z, 10.5)) return true;
+  if (onBridge2(x, z, 10.5) && !(bridges[1] && bridges[1].collapsed)) return true;
   { const [al, pe, L] = bridge2Frame(x, z); if (al > L - 5 && al < L + 42 && Math.abs(pe) < 10.5) return true; }
   if (x > 500 && x < 552 && Math.abs(z - (WATER_CZ + 4)) < 10.5) return true;
   if (x > 200 && x < 304 && Math.abs(z - WATER_CZ) < ROAD_W / 2 + 3.2) return true;
@@ -1531,9 +1532,14 @@ const waterLots = [];
     roadB.rotation.x = -Math.PI / 2; roadB.position.set(272, 0.03, CZ); roadB.receiveShadow = true; scene.add(roadB);
     const landStrip = new THREE.Mesh(new THREE.PlaneGeometry(46, 13), M.asphalt); // road on the mainland leading to the bridge
     landStrip.rotation.x = -Math.PI / 2; landStrip.position.set(228, 0.03, CZ); landStrip.receiveShadow = true; scene.add(landStrip);
+    const bridge1 = { id: 'causeway', collapsed: false, meshes: [], railCols: [] };
+    bridges.push(bridge1);
+    for (const m of [deckB, roadB]) { m.userData.origY = m.position.y; m.userData.origRz = m.rotation.z || 0; bridge1.meshes.push(m); }
     for (const s of [-1, 1]) {
-      scene.add(box(54, 0.5, 0.4, pontMat, 272, 0.85, CZ + s * 6.6, false));
-      houseColliders.push({ minX: 247, maxX: 298, minZ: CZ + s * 6.6 - 0.5, maxZ: CZ + s * 6.6 + 0.5, name: 'the bridge rail' });
+      const railM = box(54, 0.5, 0.4, pontMat, 272, 0.85, CZ + s * 6.6, false);
+      railM.userData.origY = railM.position.y; railM.userData.origRz = 0; bridge1.meshes.push(railM); scene.add(railM);
+      const rc = { minX: 247, maxX: 298, minZ: CZ + s * 6.6 - 0.5, maxZ: CZ + s * 6.6 + 0.5, name: 'the bridge rail' };
+      houseColliders.push(rc); bridge1.railCols.push(rc);
     }
     for (let bx = 256; bx <= 292; bx += 12) for (const s of [-1, 1]) {
       const pil = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.4, 4.5, 8), pontMat);
@@ -1555,15 +1561,18 @@ const waterLots = [];
       const extC = box(46, 0.12, 12, M.asphalt, bx + ux * 21, 0.02, bz + uz * 21, false);
       extC.rotation.y = yaw; scene.add(extC);
     }
+    const bridge2 = { id: 'country2', collapsed: false, meshes: [], railCols: [] };
+    bridges.push(bridge2);
+    for (const m of [deck2]) { m.userData.origY = m.position.y; m.userData.origRz = m.rotation.z || 0; bridge2.meshes.push(m); }
     for (const s of [-1, 1]) {
       const railC = new THREE.Vector3(mx - uz * s * 6.4, 0.85, mz + ux * s * 6.4);
       const rail = box(L + 14, 0.5, 0.4, pontMat, railC.x, railC.y, railC.z, false);
-      rail.rotation.y = yaw; scene.add(rail);
-      for (let seg = 0; seg < 6; seg++) { // segmented rail colliders along the span
-        const t0 = seg / 6, t1 = (seg + 1) / 6;
-        const xA = ax + dx * t0 - uz * s * 6.4, zA = az + dz * t0 + ux * s * 6.4;
-        const xB = ax + dx * t1 - uz * s * 6.4, zB = az + dz * t1 + ux * s * 6.4;
-        houseColliders.push({ minX: Math.min(xA, xB) - 0.5, maxX: Math.max(xA, xB) + 0.5, minZ: Math.min(zA, zB) - 0.5, maxZ: Math.max(zA, zB) + 0.5, name: 'the country-2 bridge rail' });
+      rail.rotation.y = yaw; rail.userData.origY = rail.position.y; rail.userData.origRz = rail.rotation.z || 0; bridge2.meshes.push(rail); scene.add(rail);
+      // round rail posts you can drive BETWEEN — the old diagonal box colliders blocked the whole roadway!
+      for (let d = 0; d <= L + 4; d += 5) {
+        const t = d / L;
+        const rc = { x: ax + dx * t - uz * s * 6.4, z: az + dz * t + ux * s * 6.4, r: 0.55, name: 'the country-2 bridge rail' };
+        circleColliders.push(rc); bridge2.railCols.push(rc);
       }
     }
     for (const t of [0.12, 0.32, 0.52, 0.72, 0.9]) {
@@ -3532,6 +3541,28 @@ function blastHousesAt(p, reach) {
   }
 }
 
+/* 🌉 bridge collapse: bomb a bridge span and it drops into the sea — cars sink, you swim ashore! */
+function collapseBridge(b) {
+  if (!b || b.collapsed) return;
+  b.collapsed = true;
+  for (const m of b.meshes) { m.position.y = (m.userData.origY ?? m.position.y) - 3.4; m.rotation.z = (m.userData.origRz || 0) + 0.1; }
+  for (const c of b.railCols) c.disabled = true;
+  showMsg('💥 The bridge collapsed into the sea! Get out and SWIM to shore!', 3200);
+  shake = Math.max(shake, 0.9);
+  noiseBurst(0.8, 0.7, 400); thump(1);
+}
+function restoreBridges() {
+  for (const b of bridges) {
+    b.collapsed = false;
+    for (const m of b.meshes) { if (m.userData.origY !== undefined) m.position.y = m.userData.origY; m.rotation.z = m.userData.origRz || 0; }
+    for (const c of b.railCols) c.disabled = false;
+  }
+}
+function collapseBridgesAt(p) {
+  const b1 = bridges[0], b2 = bridges[1];
+  if (b1 && p.x > 243 && p.x < 302 && p.z > WATER_CZ - 9 && p.z < WATER_CZ + 9) collapseBridge(b1);
+  if (b2 && onBridge2(p.x, p.z, 10.5)) collapseBridge(b2);
+}
 function explodeBombAt(p) {
   const fp = p.clone(); fp.y = 1;
   for (let i = 0; i < 14; i++) {
@@ -3561,6 +3592,7 @@ function explodeBombAt(p) {
   for (const off of officers) { // caught in a bomb blast: officers DIE (not just knocked down)
     if (!off.dead && off.state !== 'inCar' && Math.hypot(off.group.position.x - p.x, off.group.position.z - p.z) < 6) killOfficer(off);
   }
+  collapseBridgesAt(p); // 🌉 a bomb on a bridge drops the whole span into the sea
   // bomb inside the jail / at the barred window: blow the bars out and escape (it must not kill you — the cell is tiny!)
   let jailEscapeBlast = false;
   if (jailWindow && !jailWindow.broken && p.x > 137 && p.x < 163 && p.z > -194 && p.z < -176) {
@@ -3787,6 +3819,7 @@ function explodeCar(car) {
   }
   sparks(p, 60);
   blastHousesAt(p, 4); // a vehicle explosion can take a house with it
+  collapseBridgesAt(p); // ...and a bridge span too
   noiseBurst(0.7, 0.8, 650); thump(0.9); // big bang
   // chain damage to nearby vehicles
   for (const other of allVehicles) {
@@ -4055,6 +4088,7 @@ function showGameOver() {
   $('againBtn').focus();
 }
 function respawnAtHome() {
+  restoreBridges(); // collapsed bridges are rebuilt for a fresh start
   playerCar.damage = 0; playerCar.exploded = false; playerCar.fuse = 0; playerCar.fuel = 100; playerCar.engineOn = true;
   bombStock = 5;
   if (schoolMode) { schoolMode = false; $('schoolCard').classList.add('hidden'); }
