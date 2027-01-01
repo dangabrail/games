@@ -1104,9 +1104,11 @@ const SHOP_CARS = [
   for (let i = 1; i <= 494; i++) {
     const price = 5250 + (i - 1) * 75 + Math.floor(((i - 1) * (i - 1)) / 8);
     const col = new THREE.Color().setHSL((i * 0.618) % 1, 0.72, 0.55).getHex();
+    const nm = `${ADJ[Math.floor((i - 1) / 19)]} ${NOUN[(i - 1) % 19]}`;
+    CAR_TYPES['gen' + i].label = nm; // HUD/spawn messages show the car's real name, not "Gen N"
     SHOP_CARS.push({
       id: 'gen' + i,
-      name: `${ADJ[Math.floor((i - 1) / 19)]} ${NOUN[(i - 1) % 19]}`,
+      name: nm,
       price, color: col,
       blurb: `Collector's edition #${i} of 494 — faster & pricier than the last`,
     });
