@@ -1549,6 +1549,7 @@ const waterLots = [];
   }
   makeSign(TX - 84, TZ - 12, Math.PI / 2, '#2e5a88', 'SCHOOL');
   makeSign(TX + 84, TZ + 10, -Math.PI / 2, '#2e5a88', 'SCHOOL');
+  makeSign(TX - 24, TZ + 9, Math.PI, '#b11f24', 'STOP'); // 🛑 stop sign at the lane crossing point (school lesson)
 }
 const C2_PALETTES = [
   { wall: 0xf2e6cf, roof: 0xb06a48 }, { wall: 0xe8d8c8, roof: 0xa85f3c },
@@ -2293,6 +2294,8 @@ function updateLightsSignals() {
     sigRig = new THREE.Group();
     const m = new THREE.MeshBasicMaterial({ color: 0xffaa00 });
     for (let i = 0; i < 4; i++) { const s = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), m); s.visible = false; sigRig.add(s); }
+    const brakeMat = new THREE.MeshBasicMaterial({ color: 0xff2222 }); // 🔴 brake lights: glow when you brake or reverse
+    for (let i = 0; i < 2; i++) { const s = new THREE.Mesh(new THREE.SphereGeometry(0.15, 8, 6), brakeMat); s.visible = false; sigRig.add(s); }
     scene.add(sigRig);
   }
   if (!driving) { lightRig.intensity = 0; sigRig.children.forEach(s => s.visible = false); return; }
@@ -2312,13 +2315,18 @@ function updateLightsSignals() {
     [p.x - fx * halfLen + rx * halfWid, p.z - fz * halfLen + rz * halfWid], // rear right
   ];
   sigRig.children.forEach((s, i) => {
-    s.position.set(corners[i][0], p.y + 0.95, corners[i][1]);
-    s.visible = blink && (i % 2 === 0 ? leftSignal : rightSignal);
+    if (i < 4) { s.position.set(corners[i][0], p.y + 0.95, corners[i][1]); s.visible = blink && (i % 2 === 0 ? leftSignal : rightSignal); }
+    else { // brake lights at the rear corners
+      const c = corners[i - 2]; // i=4 -> rear-left (corners[2]), i=5 -> rear-right (corners[3])
+      s.position.set(c[0], p.y + 0.95, c[1]);
+      const fwdSp = car.isPlane ? 0 : (car.vel.x * fx + car.vel.z * fz);
+      s.visible = !car.isPlane && !!((keys['KeyS'] || keys['ArrowDown']) || fwdSp < -0.5);
+    }
   });
   if (leftSignal || rightSignal) { // indicators auto-cancel after you've turned
     const dh = Math.abs(Math.atan2(Math.sin(h - sigLastHeading), Math.cos(h - sigLastHeading)));
     sigAccum += dh;
-    if (sigAccum > 0.6) { leftSignal = rightSignal = false; sigAccum = 0; }
+    if (sigAccum > 1.2) { leftSignal = rightSignal = false; sigAccum = 0; } // auto-cancel after the turn (~70°), like a real car
   }
   sigLastHeading = h;
 }
@@ -4895,7 +4903,7 @@ function buildSchoolLessons() {
   const L = [];
   // 🎓 A REAL driving curriculum: seatbelt first, then the proper skills of driving a real car — no punching, no silliness.
   L.push({ type: 'belt', title: 'Seatbelt first!', desc: 'Before you move anywhere: if you\'re not in the car, press E to get in. Then press Y to put your seatbelt ON. In real life the car barely crawls until you buckle up — same here!' });
-  const types = ['belt', 'lights', 'signalL', 'signalR', 'drive', 'speed', 'stop', 'reverse', 'turnL', 'turnR', 'slalom', 'roundabout', 'handbrake', 'park', 'goto', 'camera', 'engine'];
+  const types = ['belt', 'lights', 'signalL', 'signalR', 'drive', 'speed', 'stop', 'reverse', 'turnL', 'turnR', 'slalom', 'roundabout', 'handbrake', 'park', 'goto', 'camera', 'engine', 'follow', 'speedzone', 'targetspeed', 'stopsign', 'parkbrake'];
   for (let i = 1; L.length < 1000; i++) {
     const type = types[i % types.length], sub = Math.floor(i / types.length);
     if (type === 'drive') { const a = 20 + ((sub * 37) % 160); L.push({ type, amount: a, title: 'Driving forward', desc: `Press and HOLD W to drive forward ${a} metres. Ease off gently near the end — smooth driving!` }); }
@@ -4912,6 +4920,11 @@ function buildSchoolLessons() {
     else if (type === 'camera') L.push({ type, title: 'Checking your mirrors', desc: 'Real drivers check mirrors constantly! Press C to cycle views: chase → far → hood → front. A quick TAP of A flips chase ↔ front.' });
     else if (type === 'goto') { const s = SCHOOL_GOTO[(sub * 3 + i) % SCHOOL_GOTO.length]; L.push({ type, x: s.x, z: s.z, title: 'Driving there', desc: `Drive to ${s.n}. Follow the mini-map (top right) — the red arrow is you. Take it steady!` }); }
     else if (type === 'park') { const s = SCHOOL_PARKS[(sub * 2 + i) % SCHOOL_PARKS.length]; L.push({ type, x: s.x, z: s.z, title: 'Parking up', desc: `Drive to ${s.n} and park up: stop within a few metres of the spot and stay stopped for a second.` }); }
+    else if (type === 'follow') L.push({ type, title: 'Following distance', desc: 'The blue school car is looping the ground. Get BEHIND it and follow at a safe gap (about 2 car lengths) for 5 seconds — not tailgating, not miles back!' });
+    else if (type === 'speedzone') L.push({ type, title: 'Speed zone', desc: 'School zone! Drive the lane keeping UNDER 30 km/h for 8 seconds. Fast drivers look at the speedometer — be a fast driver.' });
+    else if (type === 'targetspeed') { const a = [40, 50, 60][sub % 3]; L.push({ type, amount: a, title: 'Holding speed', desc: `Hold about ${a} km/h (within 8 either way) for 5 seconds — the hardest real skill: steady throttle, eyes on the road.` }); }
+    else if (type === 'stopsign') L.push({ type, title: 'Stop sign', desc: 'Drive to the STOP sign by the lane and come to a COMPLETE stop right at it (within a few metres), wait a moment, then you\'re done.' });
+    else if (type === 'parkbrake') L.push({ type, title: 'Parking brake', desc: 'Come to a stop, then HOLD SPACE to pull the handbrake/parking brake on for a second — that\'s the brake you use when parked on a hill!' });
     else if (type === 'slalom') L.push({ type, title: 'Slalom cones', desc: 'Weave through the slalom cones down the middle lane: pass each cone gate in order (A/D gently!) and reach the far end. Slow and smooth wins.' });
     else if (type === 'roundabout') { const a = [180, 360, 540][sub % 3]; L.push({ type, amount: a, title: 'Roundabout', desc: `Drive onto the roundabout ring at the west end and go around it for ${a}° of turning. Signal-free, just keep it smooth!` }); }
     else L.push({ type, title: 'Handbrake stop', desc: 'Get over 20 km/h, then tap/hold SPACE (handbrake) to come to a quick controlled stop — like a real emergency brake. Don\'t overdo it or you\'ll spin!' });
@@ -5031,10 +5044,38 @@ function updateSchool(dt) {
       done = ev === 'lights' && lightsOn; break;
     case 'signalL': case 'signalR': {
       const on = L.type === 'signalL' ? leftSignal : rightSignal;
-      if (driving && on) S.accum += moved;
-      prog = `${L.type === 'signalL' ? '⬅' : '➡'} Signal ${on ? 'ON — keep rolling a few metres…' : '— press ' + (L.type === 'signalL' ? 'Z' : 'X') + ' to signal BEFORE turning'} (${Math.min(Math.round(S.accum), 6)} / 6 m)`;
-      done = S.accum > 6; break;
+      if (driving && on) { S.accum += moved; S.turnAccum = (S.turnAccum || 0) + Math.abs(wrapPi(h - S.prevH)); }
+      prog = `${L.type === 'signalL' ? '⬅' : '➡'} ${on ? 'ON — now roll and make the turn (it auto-cancels)' : 'press ' + (L.type === 'signalL' ? 'Z' : 'X') + ' to signal BEFORE turning'} (${Math.round(S.accum)} / 4 m, ${Math.round((S.turnAccum || 0) * 180 / Math.PI)}° turned)`;
+      done = S.accum > 4 && (S.turnAccum || 0) > 0.7; break;
     }
+    case 'follow': {
+      ensureSchoolCar();
+      const sc = schoolCar, sp = sc.group.position;
+      const rx2 = sp.x - p.x, rz2 = sp.z - p.z;
+      const aheadF = rx2 * Math.sin(sc.heading) + rz2 * Math.cos(sc.heading);
+      const latF = rx2 * Math.cos(sc.heading) - rz2 * Math.sin(sc.heading);
+      if (driving && aheadF > 5 && aheadF < 20 && Math.abs(latF) < 3.5) S.accum += dt;
+      prog = aheadF <= 5 ? '🚗 You\'re TOO CLOSE — back off! Get behind the blue school car' : aheadF < 20 && Math.abs(latF) < 3.5 ? `🚗 Perfect gap (${Math.round(aheadF)} m) — hold it… ${S.accum.toFixed(1)} / 5 s` : '🚗 Get behind the blue school car and follow ~2 car lengths back';
+      done = S.accum >= 5; break;
+    }
+    case 'speedzone':
+      if (driving && kmh > 2 && kmh <= 30) S.accum += dt; else if (kmh > 30) S.accum = 0;
+      prog = `🐢 ${S.accum.toFixed(1)} / 8 s under 30 km/h (now ${Math.round(kmh)})`;
+      done = S.accum >= 8; break;
+    case 'targetspeed':
+      if (driving && Math.abs(kmh - L.amount) <= 8) S.accum += dt; else S.accum = Math.max(0, S.accum - dt * 2);
+      prog = `🎯 Hold ${L.amount} km/h ±8 (${Math.round(kmh)} now) — ${S.accum.toFixed(1)} / 5 s`;
+      done = S.accum >= 5; break;
+    case 'stopsign': {
+      const d = Math.hypot(p.x - (TRAIN_CX - 20), p.z - (TRAIN_CZ + 7));
+      if (driving && d < 4.5 && kmh < 1) S.stopT += dt; else S.stopT = 0;
+      prog = d < 4.5 ? '🛑 Stopped at the sign — hold it…' : `🛑 ${Math.round(d)} m to the STOP sign — stop right at it`;
+      done = S.stopT > 1.2; break;
+    }
+    case 'parkbrake':
+      if (driving && kmh < 1 && keys['Space']) S.stopT += dt; else S.stopT = 0;
+      prog = S.stopT > 0.15 ? '🅿️ Parking brake ON — feel it hold!' : '🅿️ Stop the car, then HOLD SPACE (handbrake)';
+      done = S.stopT > 1; break;
     case 'slalom': {
       const g = SCHOOL_SLALOM[Math.min(S.gate, SCHOOL_SLALOM.length - 1)];
       if (S.gate < SCHOOL_SLALOM.length && Math.hypot(p.x - g.x, p.z - g.z) < 6) S.gate++;
@@ -5061,6 +5102,34 @@ function snapCamBehindCar() { // jump the camera straight behind the car (no swo
   const far = camMode === 1;
   camera.position.set(p.x - Math.sin(h) * (far ? 15 : 8.6), p.y + (far ? 6 : 3.1), p.z - Math.cos(h) * (far ? 15 : 8.6));
   camera.lookAt(p.x, p.y + 1.2, p.z);
+}
+/* 🚗 the school car: a lead car that loops the training ground so you can practise following at a safe distance */
+let schoolCar = null;
+const SCHOOL_LOOP = [
+  { x: TRAIN_CX + 70, z: TRAIN_CZ - 18 }, { x: TRAIN_CX + 70, z: TRAIN_CZ + 18 },
+  { x: TRAIN_CX - 70, z: TRAIN_CZ + 18 }, { x: TRAIN_CX - 70, z: TRAIN_CZ - 18 },
+];
+function ensureSchoolCar() {
+  if (schoolCar) return schoolCar;
+  schoolCar = spawnCar('sedan', 0x2e6da4, TRAIN_CX - 20, TRAIN_CZ, Math.PI / 2);
+  schoolCar._wp = 0; schoolCar._spin = 0;
+  parkedCars.push(schoolCar); // drivable/collidable like any parked car, but it drives itself during school
+  return schoolCar;
+}
+function updateSchoolCar(dt) {
+  if (!schoolCar || !schoolMode) return;
+  const car = schoolCar, pos = car.group.position;
+  const wp = SCHOOL_LOOP[car._wp % SCHOOL_LOOP.length];
+  const dx = wp.x - pos.x, dz = wp.z - pos.z, d = Math.hypot(dx, dz);
+  if (d < 4) { car._wp++; return; }
+  car.heading = angleLerp(car.heading, Math.atan2(dx, dz), 1 - Math.exp(-2.4 * dt));
+  const sp = 6.5;
+  pos.x += Math.sin(car.heading) * sp * dt;
+  pos.z += Math.cos(car.heading) * sp * dt;
+  pos.y = 0;
+  car.group.rotation.y = car.heading;
+  car._spin = (car._spin || 0) + sp * dt / 0.34;
+  for (const w of car.wheels) { w.tyre.rotation.x = car._spin; w.hub.rotation.x = car._spin; }
 }
 function enterSchoolTeleport() { // 🎓 into the training ground: your car on the start line, no traffic anywhere
   playerCar.group.position.set(TRAIN_CX - 45, 0, TRAIN_CZ); // start just past the roundabout, clear view down the lane
@@ -5147,6 +5216,7 @@ function loop(now) {
     try { updateCannon(dt); } catch (e) { if (!window.__cannonErr) { window.__cannonErr = 1; console.error('cannon update failed', e); } }
     try { updateSchool(dt); } catch (e) { if (!window.__schoolErr) { window.__schoolErr = 1; console.error('school update failed', e); } }
     try { updateLightsSignals(); } catch (e) { if (!window.__lightsErr) { window.__lightsErr = 1; console.error('lights update failed', e); } }
+    try { updateSchoolCar(dt); } catch (e) { if (!window.__schoolCarErr) { window.__schoolCarErr = 1; console.error('school car update failed', e); } }
     try { updateEvacuation(dt); } catch (e) { if (!window.__evacErr) { window.__evacErr = 1; console.error('evacuation update failed', e); } }
     try { updatePickables(dt); } catch (e) { if (!window.__pickErr) { window.__pickErr = 1; console.error('pickable update failed', e); } }
     try { updateTow(dt); } catch (e) { if (!window.__towErr) { window.__towErr = 1; console.error('tow update failed', e); } }
