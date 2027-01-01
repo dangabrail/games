@@ -4241,7 +4241,7 @@ function toggleCar() {
     car.vel.set(0, 0, 0);
     driving = false;
     camYaw = car.heading; // on-foot camera sits right behind you, exactly like everywhere else in the world
-    camYawOff = 0; camPitch = 0.32;
+    camYawOff = 0; camPitch = 0.32; camMode = 0; // normal close behind-you view on foot, in every city
     doorSound();
     showMsg('🚶 On foot — walk to any car and press E to drive it.', 2200);
   } else {
@@ -4418,8 +4418,7 @@ function updateCamera(dt) {
     const back = new THREE.Vector3(Math.sin(camYaw), 0, Math.cos(camYaw));
     const desired = gp.clone().addScaledVector(back, -dist);
     desired.y = (insideHouse || inJail) ? gp.y + 1.9 : gp.y + 2.6 + camPitch * 4; // stay under the ceiling indoors / in the cell
-    desired.x = clamp(desired.x, -WORLD - 4, WORLD + 4);
-    desired.z = clamp(desired.z, -WORLD - 4, WORLD + 4);
+    clampToCountry(desired); // whole-world clamp — the old home-city-only clamp put the camera hundreds of metres away in the other cities
     if (inJail) {
       desired.x = clamp(desired.x, 139.5, 160.5);
       desired.z = clamp(desired.z, -191.5, -178.5);
