@@ -4981,7 +4981,7 @@ function enterSchoolTeleport() { // 🎓 into the training ground: your car on t
   playerCar.vel.set(0, 0, 0); playerCar.engineOn = true;
   playerCar.fuel = Math.max(playerCar.fuel || 0, 80);
   currentCar = playerCar; driving = true; playerPerson.group.visible = false;
-  camMode = 0; camYaw = Math.PI / 2; camYawOff = 0; camPitch = 0.32;
+  camMode = 1; camYaw = Math.PI / 2; camYawOff = 0; camPitch = 0.32; // far behind-car view: see the whole training lane
   clearPoliceChase(false);
   snapCamBehindCar();
 }
