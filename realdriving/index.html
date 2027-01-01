@@ -46,6 +46,13 @@
     <div id="prompt" class="hidden"></div>
     <div id="msg" role="status"></div>
 
+    <div id="schoolCard" class="hidden">
+      <div id="schoolTitle">🎓 Driving School</div>
+      <div id="schoolDesc"></div>
+      <div id="schoolProg"></div>
+      <div class="schoolBtns"><button id="schoolSkip" type="button">Next lesson ⏭</button><button id="schoolExit" type="button">Exit school 🚗</button></div>
+    </div>
+
     <div id="touch" aria-hidden="true">
       <div class="tleft">
         <button data-tk="left" type="button">◀</button>
@@ -125,11 +132,12 @@
       </ul>
       <p class="nonitro">No nitro. No weapons. Just the street.</p>
       <button id="playBtn" type="button">Start driving</button>
-      <p class="version">Version <span id="version">0.28.0</span></p>
+      <button id="schoolBtn" type="button">🎓 Driving School — 1,000 lessons</button>
+      <p class="version">Version <span id="version">0.29.0</span></p>
     </div>
   </div>
 </div>
-<script type="module" src="game.js?v=67"></script>
+<script type="module" src="game.js?v=68"></script>
 <script>
   fetch('../VERSION?t=' + Date.now(), { cache: 'no-store' })
     .then(function (r) { return r.text(); })

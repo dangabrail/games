@@ -2225,6 +2225,7 @@ function hornSound() {
 function doorSound() { noiseBurst(0.12, 0.3, 1200); thump(0.18); }
 /* ---------- H: honk at cars & pedestrians ---------- */
 function doHonk() {
+  window.__schoolEvent = 'horn';
   hornSound();
   const cp = currentCar.group.position;
   for (const ped of pedestrians) {
@@ -3206,6 +3207,7 @@ function dropBomb(dir = 1) { // dir=1 forward (B), dir=-1 backward (Q)
     return;
   }
   bombStock -= 1;
+  window.__schoolEvent = 'bomb';
   if (!driving) {
     // on foot: lob it in the direction you're facing (B) or behind you (Q)
     const gp = playerPerson.group.position;
@@ -3745,6 +3747,7 @@ function doPunch() {
     const dx = ped.group.position.x - gp.x, dz = ped.group.position.z - gp.z;
     if (Math.hypot(dx, dz) < 2.1 && dx * fwdX + dz * fwdZ > 0.2 && ped.knocked <= 0) {
       ped.knocked = 2.5;
+      window.__schoolEvent = 'punch';
       thump(0.3);
       showMsg('👊 You punched a pedestrian!', 1400);
       return;
@@ -3755,6 +3758,7 @@ function doPunch() {
     const dx = nearCar.group.position.x - gp.x, dz = nearCar.group.position.z - gp.z;
     if (Math.hypot(dx, dz) < 3.6 && dx * fwdX + dz * fwdZ > -0.5) {
       nearCar.damage = clamp(nearCar.damage + 3, 0, 100);
+      window.__schoolEvent = 'punch';
       const sp = nearCar.group.position.clone(); sp.y = 1.1;
       sparks(sp, 10);
       noiseBurst(0.15, 0.3, 1800); thump(0.25);
@@ -4756,6 +4760,180 @@ $('playBtn').addEventListener('click', () => {
   showMsg('🗺 Drive around the neighbourhood. Press E to get out and walk!', 3200);
 });
 
+/* ---------- 🎓 DRIVING SCHOOL: choose it on the start screen; 1,000 lessons, all different ---------- */
+const SCHOOL_GOTO = [
+  { n: 'the gas station ⛽', x: 60, z: 60 }, { n: 'the airport runway ✈️', x: 170, z: 0 },
+  { n: 'the beach 🏖️', x: 67, z: 238 }, { n: 'the boat dock ⛵', x: 95, z: 258 },
+  { n: 'the mountain pass 🏔️', x: 45, z: -250 }, { n: 'the jail 🚔 (outside it!)', x: 150, z: -172 },
+  { n: 'the Water City bridge 🌉', x: 250, z: 180 }, { n: 'the Water City 🌊', x: 420, z: 180 },
+  { n: 'the country-2 bridge end 🌉', x: 614, z: 128 }, { n: 'the other country 🏜️', x: 700, z: 0 },
+  { n: 'the forest 🌲', x: -220, z: 0 },
+];
+const SCHOOL_PARKS = [
+  { n: 'the middle of town', x: 0, z: 0 }, { n: 'the gas station', x: 60, z: 64 },
+  { n: 'the airport road', x: 150, z: 30 }, { n: 'the beach path', x: 60, z: 215 },
+  { n: 'the Water City centre', x: 420, z: 180 }, { n: 'home driveway 🏠', x: -46, z: 18 },
+];
+function buildSchoolLessons() {
+  const L = [];
+  const types = ['drive', 'speed', 'stop', 'reverse', 'turnL', 'turnR', 'horn', 'engine', 'camera', 'exitcar', 'entercar', 'walk', 'sprint', 'goto', 'park', 'punch'];
+  for (let i = 0; L.length < 1000; i++) {
+    const type = types[i % types.length], sub = Math.floor(i / types.length);
+    if (type === 'drive') { const a = 20 + ((sub * 37) % 160); L.push({ type, amount: a, title: 'Driving forward', desc: `Press and HOLD W to drive forward ${a} metres. Ease off gently near the end — smooth driving!` }); }
+    else if (type === 'speed') { const a = 25 + ((sub * 7) % 60); L.push({ type, amount: a, title: 'Picking up speed', desc: `Hold W and reach at least ${a} km/h. Watch the speedometer (bottom right) — ease off once you're there.` }); }
+    else if (type === 'stop') L.push({ type, title: 'Smooth stop', desc: 'First get faster than 15 km/h (hold W), then brake with S and come to a COMPLETE stop. Smooth, not jerky!' });
+    else if (type === 'reverse') { const a = 6 + ((sub * 3) % 14); L.push({ type, amount: a, title: 'Reversing', desc: `Hold S to reverse ${a} metres. The camera swings around so you can see behind you — use it!` }); }
+    else if (type === 'turnL') { const a = 45 + ((sub * 29) % 270); L.push({ type, amount: a, title: 'Turning left', desc: `Drive along and hold A (or ←) to steer left, turning ${a}° in total. Slow down for corners!` }); }
+    else if (type === 'turnR') { const a = 45 + ((sub * 31) % 270); L.push({ type, amount: a, title: 'Turning right', desc: `Drive along and hold D (or →) to steer right, turning ${a}° in total. Slow down for corners!` }); }
+    else if (type === 'horn') L.push({ type, title: 'Using the horn', desc: 'Get in the car first (E if you\'re on foot), then press H to honk. Nearby pedestrians scatter — and honking at police is a bad idea!' });
+    else if (type === 'engine') L.push({ type, title: 'Engine on/off', desc: 'In the car, press T (or the ⏻ button) to switch the engine OFF — no throttle, no fuel use — then press it again to start her up.' });
+    else if (type === 'camera') L.push({ type, title: 'Camera views', desc: 'Press C to cycle the camera: chase → far → hood → front. A quick TAP of A flips between chase and front camera!' });
+    else if (type === 'exitcar') L.push({ type, title: 'Getting out', desc: 'Slow right down (or stop), then press E to get out and walk. (If you\'re on foot, press E to get in first, drive a moment, then E again.)' });
+    else if (type === 'entercar') L.push({ type, title: 'Getting in', desc: 'Walk up to any parked car on foot and press E to drive it. Walk to your red sedan in the driveway and get in!' });
+    else if (type === 'walk') { const a = 12 + ((sub * 11) % 70); L.push({ type, amount: a, title: 'Walking', desc: `Get OUT of the car (E), then walk ${a} metres with WASD / arrow keys. Drag the mouse to look around.` }); }
+    else if (type === 'sprint') { const a = 15 + ((sub * 13) % 80); L.push({ type, amount: a, title: 'Sprinting', desc: `On foot (E to get out), hold SHIFT to sprint ${a} metres — much faster than walking. Great for escaping officers!` }); }
+    else if (type === 'goto') { const s = SCHOOL_GOTO[(sub * 3 + i) % SCHOOL_GOTO.length]; L.push({ type, x: s.x, z: s.z, title: 'Driving there', desc: `Drive to ${s.n}. Follow the mini-map (top right) — the red arrow is you. Take it steady!` }); }
+    else if (type === 'park') { const s = SCHOOL_PARKS[(sub * 2 + i) % SCHOOL_PARKS.length]; L.push({ type, x: s.x, z: s.z, title: 'Parking up', desc: `Drive to ${s.n} and park up: stop within a few metres of the spot and stay stopped for a second.` }); }
+    else L.push({ type, title: 'Punching', desc: 'Get OUT of the car (E), walk up to a pedestrian or a car, face it, and press F to punch it. (Punching police officers kills them — lesson not included!)' });
+  }
+  return L;
+}
+const SCHOOL_LESSONS = buildSchoolLessons(); // exactly 1,000, every one different
+let schoolMode = false, lessonIdx = 0, lessonState = null;
+const wrapPi = a => Math.atan2(Math.sin(a), Math.cos(a));
+function schoolFocus() {
+  const p = driving ? currentCar.group.position : playerPerson.group.position;
+  const h = driving ? currentCar.heading : playerPerson.group.rotation.y;
+  const kmh = driving ? (currentCar.isPlane ? (currentCar._flySpeed || 0) : currentCar.vel.length()) * 3.6 : 0;
+  return { p, h, kmh };
+}
+function startLesson(idx) {
+  lessonIdx = clamp(idx, 0, 999);
+  const L = SCHOOL_LESSONS[lessonIdx];
+  const { p, h } = schoolFocus();
+  lessonState = {
+    accum: 0, lastX: p.x, lastZ: p.z, prevH: h, prevEngine: currentCar.engineOn, prevCam: camMode,
+    wasFast: false, stopT: 0, phase: L.type === 'entercar' ? (driving ? 0 : 1) : (driving ? 1 : 0), doneT: 0, lastProg: '',
+  };
+  $('schoolTitle').textContent = `🎓 Lesson ${lessonIdx + 1}/1000 — ${L.title}`;
+  $('schoolDesc').textContent = L.desc;
+  $('schoolProg').textContent = '';
+  try { localStorage.setItem('realistic3dSchoolIdx', String(lessonIdx)); } catch (e) {}
+  showMsg(`🎓 Lesson ${lessonIdx + 1}: ${L.title}`, 2200);
+}
+function advanceLesson() {
+  if (lessonIdx + 1 >= 1000) {
+    schoolMode = false;
+    $('schoolCard').classList.add('hidden');
+    try { localStorage.setItem('realistic3dSchoolIdx', '0'); } catch (e) {}
+    showMsg('🎓📜 You passed ALL 1,000 driving lessons — expert driver! Free drive unlocked (it always was).', 5000);
+    hornSound();
+    return;
+  }
+  startLesson(lessonIdx + 1);
+}
+function completeLesson() {
+  if (lessonState.doneT > 0) return;
+  lessonState.doneT = 1.4;
+  showMsg('✅ Lesson complete! Well done!', 1300);
+  noiseBurst(0.2, 0.18, 1800); thump(0.3);
+}
+function updateSchool(dt) {
+  if (!schoolMode || !started || !lessonState) return;
+  const L = SCHOOL_LESSONS[lessonIdx], S = lessonState;
+  if (S.doneT > 0) { S.doneT -= dt; if (S.doneT <= 0) advanceLesson(); return; }
+  const ev = window.__schoolEvent; window.__schoolEvent = null;
+  const { p, h, kmh } = schoolFocus();
+  const moved = Math.hypot(p.x - S.lastX, p.z - S.lastZ);
+  const fwdSpeed = driving && !currentCar.isPlane ? (currentCar.vel.x * Math.sin(currentCar.heading) + currentCar.vel.z * Math.cos(currentCar.heading)) : 0;
+  let prog = '', done = false;
+  switch (L.type) {
+    case 'drive':
+      if (driving && kmh > 1) S.accum += moved;
+      prog = `🚗 ${Math.min(Math.round(S.accum), L.amount)} / ${L.amount} m driven`;
+      done = S.accum >= L.amount; break;
+    case 'speed':
+      prog = `🏁 ${Math.round(kmh)} / ${L.amount} km/h`;
+      done = driving && kmh >= L.amount; break;
+    case 'stop':
+      if (driving && kmh > 15) S.wasFast = true;
+      if (driving && S.wasFast && kmh < 1) S.stopT += dt; else if (kmh >= 1) S.stopT = 0;
+      prog = S.wasFast ? '🛑 Now brake to a full stop…' : '🏁 First get over 15 km/h, then stop!';
+      done = S.wasFast && S.stopT > 0.5; break;
+    case 'reverse':
+      if (driving && fwdSpeed < -1) S.accum += -fwdSpeed * dt;
+      prog = `🔙 ${Math.min(Math.round(S.accum), L.amount)} / ${L.amount} m reversed`;
+      done = S.accum >= L.amount; break;
+    case 'turnL': case 'turnR': {
+      const dDeg = wrapPi(h - S.prevH) * 180 / Math.PI;
+      if (driving && kmh > 3) S.accum += L.type === 'turnL' ? Math.max(0, dDeg) : Math.max(0, -dDeg);
+      prog = `↩️ ${Math.min(Math.round(S.accum), L.amount)}° / ${L.amount}° turned`;
+      done = S.accum >= L.amount; break;
+    }
+    case 'horn': prog = '🔊 Press H in the car'; done = ev === 'horn'; break;
+    case 'engine':
+      prog = currentCar.engineOn ? '⏻ Press T to switch OFF' : '⏻ Now press T to switch back ON';
+      done = currentCar.engineOn !== S.prevEngine; break;
+    case 'camera':
+      prog = '📷 Press C (or tap A quickly)';
+      done = camMode !== S.prevCam; break;
+    case 'exitcar':
+      if (S.phase === 0 && driving) S.phase = 1;
+      prog = S.phase ? '🚶 Press E to get out' : '🚗 Get in a car first (E), drive a moment…';
+      done = S.phase === 1 && !driving; break;
+    case 'entercar':
+      if (S.phase === 0 && !driving) S.phase = 1;
+      prog = S.phase ? '🚗 Press E to get in' : '🚶 Walk to a parked car…';
+      done = S.phase === 1 && driving; break;
+    case 'walk':
+      if (!driving) S.accum += moved;
+      prog = `🚶 ${Math.min(Math.round(S.accum), L.amount)} / ${L.amount} m walked`;
+      done = S.accum >= L.amount; break;
+    case 'sprint':
+      if (!driving && (keys['ShiftLeft'] || keys['ShiftRight'])) S.accum += moved;
+      prog = `🏃 ${Math.min(Math.round(S.accum), L.amount)} / ${L.amount} m sprinted (hold Shift)`;
+      done = S.accum >= L.amount; break;
+    case 'goto': {
+      const d = Math.hypot(p.x - L.x, p.z - L.z);
+      prog = `🧭 ${Math.round(d)} m to go — follow the mini-map!`;
+      done = d < 10; break;
+    }
+    case 'park': {
+      const d = Math.hypot(p.x - L.x, p.z - L.z);
+      if (driving && d < 9 && kmh < 1) S.stopT += dt; else S.stopT = 0;
+      prog = d < 9 ? '🅿️ Hold still right there…' : `🧭 ${Math.round(d)} m to the parking spot`;
+      done = S.stopT > 1; break;
+    }
+    case 'punch':
+      prog = '👊 Get out (E), walk up to someone/a car, press F';
+      done = ev === 'punch'; break;
+  }
+  if (prog !== S.lastProg) { S.lastProg = prog; $('schoolProg').textContent = prog; }
+  S.lastX = p.x; S.lastZ = p.z; S.prevH = h; S.prevEngine = currentCar.engineOn; S.prevCam = camMode;
+  if (done) completeLesson();
+}
+$('schoolBtn').addEventListener('click', () => {
+  started = true;
+  $('start').classList.add('hidden');
+  $('hud').classList.remove('hidden');
+  initAudio();
+  if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+  canvas.focus();
+  schoolMode = true;
+  $('schoolCard').classList.remove('hidden');
+  let saved = 0;
+  try { saved = parseInt(localStorage.getItem('realistic3dSchoolIdx') || '0', 10) || 0; } catch (e) {}
+  startLesson(clamp(saved, 0, 999));
+  showMsg('🎓 Welcome to Driving School! Follow the lesson card — 1,000 lessons, from your very first drive to expert touring!', 3600);
+});
+$('schoolSkip').addEventListener('click', () => { if (schoolMode) advanceLesson(); });
+$('schoolExit').addEventListener('click', () => {
+  schoolMode = false;
+  $('schoolCard').classList.add('hidden');
+  showMsg('🚗 School dismissed — free driving! (Reopen Driving School anytime from the start screen after a reload.)', 2600);
+  canvas.focus();
+});
+
 /* ---------- resize ---------- */
 function resize() {
   const w = window.innerWidth, h = window.innerHeight;
@@ -4794,6 +4972,7 @@ function loop(now) {
     try { updateBombs(dt); } catch (e) { if (!window.__bombErr) { window.__bombErr = 1; console.error('bomb update failed', e); } }
     try { updateMachineGun(dt); } catch (e) { if (!window.__gunErr) { window.__gunErr = 1; console.error('machine gun update failed', e); } }
     try { updateCannon(dt); } catch (e) { if (!window.__cannonErr) { window.__cannonErr = 1; console.error('cannon update failed', e); } }
+    try { updateSchool(dt); } catch (e) { if (!window.__schoolErr) { window.__schoolErr = 1; console.error('school update failed', e); } }
     try { updateEvacuation(dt); } catch (e) { if (!window.__evacErr) { window.__evacErr = 1; console.error('evacuation update failed', e); } }
     try { updatePickables(dt); } catch (e) { if (!window.__pickErr) { window.__pickErr = 1; console.error('pickable update failed', e); } }
     try { updateTow(dt); } catch (e) { if (!window.__towErr) { window.__towErr = 1; console.error('tow update failed', e); } }
