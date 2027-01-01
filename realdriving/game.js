@@ -1034,6 +1034,7 @@ for (const [bx, bz] of [
 /* every police car in the neighbourhood (parked cruiser + patrolling cruiser) */
 const policeCars = [...parkedCars, ...trafficCars].filter(c => c.type === 'police');
 let wanted = 0, escapeT = 0, catchRisk = 0, lastReinforceAt = -99, waterWelcomed = false;
+let seatbeltOn = false, lightsOn = false, leftSignal = false, rightSignal = false, sigAccum = 0, sigLastHeading = 0;
 function spawnPoliceReinforcements(n) {
   if (policeCars.length >= 16) return 0;
   const now = performance.now() / 1000;
@@ -2261,6 +2262,66 @@ function hornSound() {
   }
 }
 function doorSound() { noiseBurst(0.12, 0.3, 1200); thump(0.18); }
+/* ---------- 🔒 seatbelt (Y) · 💡 lights (L) · ⬅➡ indicators (Z/X) ---------- */
+function toggleSeatbelt() {
+  if (!driving) { showMsg('🔒 Get in the car first (E), then press Y to buckle up'); return; }
+  seatbeltOn = !seatbeltOn;
+  window.__schoolEvent = 'belt';
+  doorSound();
+  showMsg(seatbeltOn ? '🔒 Seatbelt ON — safe to drive!' : '⚠️ Seatbelt OFF — the car will only crawl! Press Y to buckle up', 1800);
+}
+function toggleLights() {
+  if (!driving) { showMsg('💡 Get in the car first (E), then press L for lights'); return; }
+  lightsOn = !lightsOn;
+  window.__schoolEvent = 'lights';
+  doorSound();
+  showMsg(lightsOn ? '💡 Headlights ON' : '💡 Headlights OFF', 1300);
+}
+function toggleSignal(side) {
+  if (!driving) { showMsg('⬅➡ Get in the car first (E), then use Z / X for indicators'); return; }
+  if (side === 'L') { leftSignal = !leftSignal; rightSignal = false; } else { rightSignal = !rightSignal; leftSignal = false; }
+  sigAccum = 0; sigLastHeading = currentCar.heading;
+  window.__schoolEvent = side === 'L' ? 'sigL' : 'sigR';
+  doorSound();
+  showMsg(leftSignal ? '⬅ Left signal ON' : rightSignal ? '➡ Right signal ON' : '⬅➡ Signals OFF', 1300);
+}
+let lightRig = null, sigRig = null;
+function updateLightsSignals() {
+  if (!lightRig) {
+    lightRig = new THREE.SpotLight(0xfff2cc, 0, 75, 0.55, 0.5, 1.2);
+    scene.add(lightRig); scene.add(lightRig.target);
+    sigRig = new THREE.Group();
+    const m = new THREE.MeshBasicMaterial({ color: 0xffaa00 });
+    for (let i = 0; i < 4; i++) { const s = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), m); s.visible = false; sigRig.add(s); }
+    scene.add(sigRig);
+  }
+  if (!driving) { lightRig.intensity = 0; sigRig.children.forEach(s => s.visible = false); return; }
+  const car = currentCar, p = car.group.position, h = car.heading;
+  const fx = Math.sin(h), fz = Math.cos(h), rx = fz, rz = -fx;
+  const halfLen = (car.spec.len || 4.5) / 2, halfWid = (car.spec.wid || 1.9) / 2;
+  lightRig.intensity = lightsOn ? 90 : 0;
+  if (lightsOn) {
+    lightRig.position.set(p.x + fx * halfLen, p.y + 1.1, p.z + fz * halfLen);
+    lightRig.target.position.set(p.x + fx * 32, p.y, p.z + fz * 32);
+  }
+  const blink = (elapsed % 0.9) < 0.5;
+  const corners = [
+    [p.x + fx * halfLen - rx * halfWid, p.z + fz * halfLen - rz * halfWid], // front left
+    [p.x + fx * halfLen + rx * halfWid, p.z + fz * halfLen + rz * halfWid], // front right
+    [p.x - fx * halfLen - rx * halfWid, p.z - fz * halfLen - rz * halfWid], // rear left
+    [p.x - fx * halfLen + rx * halfWid, p.z - fz * halfLen + rz * halfWid], // rear right
+  ];
+  sigRig.children.forEach((s, i) => {
+    s.position.set(corners[i][0], p.y + 0.95, corners[i][1]);
+    s.visible = blink && (i % 2 === 0 ? leftSignal : rightSignal);
+  });
+  if (leftSignal || rightSignal) { // indicators auto-cancel after you've turned
+    const dh = Math.abs(Math.atan2(Math.sin(h - sigLastHeading), Math.cos(h - sigLastHeading)));
+    sigAccum += dh;
+    if (sigAccum > 0.6) { leftSignal = rightSignal = false; sigAccum = 0; }
+  }
+  sigLastHeading = h;
+}
 /* ---------- H: honk at cars & pedestrians ---------- */
 function doHonk() {
   window.__schoolEvent = 'horn';
@@ -2428,6 +2489,11 @@ function updateDriving(dt) {
     const targetY = wdNow >= 1.9 ? -1.8 : 0;
     car.group.position.y = lerp(car.group.position.y || 0, targetY, 1 - Math.exp(-3 * dt));
     if (wdNow > 0.05) car.vel.multiplyScalar(Math.max(0, 1 - 1.8 * dt));
+    // 🔒 no seatbelt, no speed: the car only crawls until you buckle up (Y)
+    if (!car.isPlane && !seatbeltOn && fwdSpeed > 5) {
+      car.vel.addScaledVector(fwd, -(fwdSpeed - 5) * 0.9);
+      if (!car._beltWarnT || elapsed - car._beltWarnT > 4) { car._beltWarnT = elapsed; showMsg('⚠️ Put your seatbelt on first! Press Y', 1800); }
+    }
   }
 
   // wheels
@@ -4398,6 +4464,7 @@ function toggleCar() {
     playerPerson.group.visible = true;
     car.engineOn = false; // key out, engine off
     car.vel.set(0, 0, 0);
+    seatbeltOn = false; leftSignal = rightSignal = false;
     driving = false;
     camYaw = car.heading; // on-foot camera sits right behind you, exactly like everywhere else in the world
     camYawOff = 0; camPitch = 0.32; camMode = 0; // normal close behind-you view on foot, in every city
@@ -4409,6 +4476,7 @@ function toggleCar() {
     currentCar = nearCar;
     currentCar.heading = currentCar.group.rotation.y;
     currentCar.engineOn = true; // key turns, engine starts
+    seatbeltOn = false; lightsOn = false; leftSignal = rightSignal = false; // buckle up (Y) every time you get in!
     ejectDriver(currentCar); // if someone was sitting in it, they bail out as a pedestrian
     if (currentCar.type === 'police') {
       // stealing a cruiser: dump its officer on foot beside it (dumb officers won't catch you anyway)
@@ -4448,6 +4516,8 @@ function updatePrompt() {
   if (driving) {
     text = (currentCar.fuse > 0)
       ? `💥 EXPLODING IN ${Math.max(0, Math.ceil(currentCar.fuse))}s — PRESS E TO GET OUT!`
+      : (!seatbeltOn && !currentCar.isPlane && !currentCar.isBoat)
+      ? '🔒 Seatbelt OFF — press Y to buckle up before driving!'
       : currentCar.isPlane
       ? (currentCar.group.position.y < 0.4
           ? '✈️ Press SPACE — autopilot takes off and flies you to the other island! · E to get out'
@@ -4676,6 +4746,8 @@ function updateHUD(fwdSpeed) {
     $('wantedPct').textContent = pct + '%' + (pct >= 90 ? ' — CATCHING YOU!' : pct >= 60 ? ' — almost caught!' : pct >= 25 ? ' — closing in!' : ' — losing them…');
   }
   $('bombVal').textContent = '💣'.repeat(Math.floor(bombStock + 1e-6)) + (bombStock < 5 ? ' ⏳' : '');
+  $('beltVal').textContent = driving ? (seatbeltOn ? '🔒 Belt ON' : '⚠️ Belt OFF (Y)') : '🔒 Belt (Y in car)';
+  $('beltVal').style.color = (driving && !seatbeltOn) ? '#ff6a55' : '#8fd89f';
   $('engineBtn').textContent = currentCar.engineOn ? '⏻ Engine: ON' : '⏻ Engine: OFF';
   $('engineBtn').style.opacity = driving ? '1' : '0.55';
   updatePrompt();
@@ -4709,6 +4781,10 @@ window.addEventListener('keydown', e => {
   if (e.code === 'KeyN') requestTow();
   if (e.code === 'KeyT') toggleEngine();
   if (e.code === 'KeyU' && !gunMsgShown) { gunMsgShown = true; showMsg('🔫 Machine gun — hold U to fire!', 1200); }
+  if (e.code === 'KeyY') toggleSeatbelt();
+  if (e.code === 'KeyL') toggleLights();
+  if (e.code === 'KeyZ') toggleSignal('L');
+  if (e.code === 'KeyX') toggleSignal('R');
   if (e.code === 'KeyV') {
     weatherIdx = (weatherIdx + 1) % WEATHERS.length;
     applyWeather();
@@ -4741,7 +4817,7 @@ canvas.addEventListener('pointercancel', () => { dragging = false; });
 
 /* touch buttons */
 const touchMap = { left: 'KeyA', right: 'KeyD', gas: 'KeyW', brake: 'KeyS' };
-const touchActions = { bombF: 'KeyB', bombB: 'KeyQ', punch: 'KeyF', door: 'KeyG', pickup: 'KeyJ', space: 'Space', run: 'ShiftLeft', horn: 'KeyH', gun: 'KeyU' };
+const touchActions = { bombF: 'KeyB', bombB: 'KeyQ', punch: 'KeyF', door: 'KeyG', pickup: 'KeyJ', space: 'Space', run: 'ShiftLeft', horn: 'KeyH', gun: 'KeyU', belt: 'KeyY', lights: 'KeyL', sigL: 'KeyZ', sigR: 'KeyX' };
 document.querySelectorAll('#touch button[data-tk]').forEach(btn => {
   const tk = btn.dataset.tk;
   const on = e => {
@@ -4815,8 +4891,10 @@ const SCHOOL_PARKS = [
 const SCHOOL_SLALOM = [[-40, 0], [-15, -4], [10, 0], [35, -4], [60, 0]].map(([dx, dz]) => ({ x: TRAIN_CX + dx, z: TRAIN_CZ + dz }));
 function buildSchoolLessons() {
   const L = [];
-  const types = ['drive', 'speed', 'stop', 'reverse', 'turnL', 'turnR', 'horn', 'engine', 'camera', 'exitcar', 'entercar', 'walk', 'sprint', 'goto', 'park', 'punch', 'slalom', 'roundabout', 'handbrake'];
-  for (let i = 0; L.length < 1000; i++) {
+  // 🎓 A REAL driving curriculum: seatbelt first, then the proper skills of driving a real car — no punching, no silliness.
+  L.push({ type: 'belt', title: 'Seatbelt first!', desc: 'Before you move anywhere: if you\'re not in the car, press E to get in. Then press Y to put your seatbelt ON. In real life the car barely crawls until you buckle up — same here!' });
+  const types = ['belt', 'lights', 'signalL', 'signalR', 'drive', 'speed', 'stop', 'reverse', 'turnL', 'turnR', 'slalom', 'roundabout', 'handbrake', 'park', 'goto', 'camera', 'engine'];
+  for (let i = 1; L.length < 1000; i++) {
     const type = types[i % types.length], sub = Math.floor(i / types.length);
     if (type === 'drive') { const a = 20 + ((sub * 37) % 160); L.push({ type, amount: a, title: 'Driving forward', desc: `Press and HOLD W to drive forward ${a} metres. Ease off gently near the end — smooth driving!` }); }
     else if (type === 'speed') { const a = 25 + ((sub * 7) % 60); L.push({ type, amount: a, title: 'Picking up speed', desc: `Hold W and reach at least ${a} km/h. Watch the speedometer (bottom right) — ease off once you're there.` }); }
@@ -4824,16 +4902,14 @@ function buildSchoolLessons() {
     else if (type === 'reverse') { const a = 6 + ((sub * 3) % 14); L.push({ type, amount: a, title: 'Reversing', desc: `Hold S to reverse ${a} metres. The camera swings around so you can see behind you — use it!` }); }
     else if (type === 'turnL') { const a = 45 + ((sub * 29) % 270); L.push({ type, amount: a, title: 'Turning left', desc: `Drive along and hold A (or ←) to steer left, turning ${a}° in total. Slow down for corners!` }); }
     else if (type === 'turnR') { const a = 45 + ((sub * 31) % 270); L.push({ type, amount: a, title: 'Turning right', desc: `Drive along and hold D (or →) to steer right, turning ${a}° in total. Slow down for corners!` }); }
-    else if (type === 'horn') L.push({ type, title: 'Using the horn', desc: 'Get in the car first (E if you\'re on foot), then press H to honk. Nearby pedestrians scatter — and honking at police is a bad idea!' });
-    else if (type === 'engine') L.push({ type, title: 'Engine on/off', desc: 'In the car, press T (or the ⏻ button) to switch the engine OFF — no throttle, no fuel use — then press it again to start her up.' });
-    else if (type === 'camera') L.push({ type, title: 'Camera views', desc: 'Press C to cycle the camera: chase → far → hood → front. A quick TAP of A flips between chase and front camera!' });
-    else if (type === 'exitcar') L.push({ type, title: 'Getting out', desc: 'Slow right down (or stop), then press E to get out and walk. (If you\'re on foot, press E to get in first, drive a moment, then E again.)' });
-    else if (type === 'entercar') L.push({ type, title: 'Getting in', desc: 'Walk up to any parked car on foot and press E to drive it. Walk to your red sedan in the driveway and get in!' });
-    else if (type === 'walk') { const a = 12 + ((sub * 11) % 70); L.push({ type, amount: a, title: 'Walking', desc: `Get OUT of the car (E), then walk ${a} metres with WASD / arrow keys. Drag the mouse to look around.` }); }
-    else if (type === 'sprint') { const a = 15 + ((sub * 13) % 80); L.push({ type, amount: a, title: 'Sprinting', desc: `On foot (E to get out), hold SHIFT to sprint ${a} metres — much faster than walking. Great for escaping officers!` }); }
+    else if (type === 'belt') L.push({ type, title: 'Seatbelt check', desc: 'Real drivers buckle up EVERY time. Make sure your seatbelt is ON: press Y if the belt light (bottom right) says OFF.' });
+    else if (type === 'lights') L.push({ type, title: 'Headlights', desc: 'Press L to turn the headlights ON — see the road light up ahead of you. Press L again to turn them off. Good drivers check their lights!' });
+    else if (type === 'signalL') L.push({ type, title: 'Left signal', desc: 'Like a real driver: BEFORE you turn, press Z to turn the LEFT indicator on, then drive a few metres — it blinks amber and switches itself off after the turn.' });
+    else if (type === 'signalR') L.push({ type, title: 'Right signal', desc: 'Like a real driver: BEFORE you turn, press X to turn the RIGHT indicator on, then drive a few metres — it blinks amber and switches itself off after the turn.' });
+    else if (type === 'engine') L.push({ type, title: 'Starting the engine', desc: 'In the car with your seatbelt on, press T (or the ⏻ button) to switch the engine OFF, then press it again to start her up like a real driver.' });
+    else if (type === 'camera') L.push({ type, title: 'Checking your mirrors', desc: 'Real drivers check mirrors constantly! Press C to cycle views: chase → far → hood → front. A quick TAP of A flips chase ↔ front.' });
     else if (type === 'goto') { const s = SCHOOL_GOTO[(sub * 3 + i) % SCHOOL_GOTO.length]; L.push({ type, x: s.x, z: s.z, title: 'Driving there', desc: `Drive to ${s.n}. Follow the mini-map (top right) — the red arrow is you. Take it steady!` }); }
     else if (type === 'park') { const s = SCHOOL_PARKS[(sub * 2 + i) % SCHOOL_PARKS.length]; L.push({ type, x: s.x, z: s.z, title: 'Parking up', desc: `Drive to ${s.n} and park up: stop within a few metres of the spot and stay stopped for a second.` }); }
-    else if (type === 'punch') L.push({ type, title: 'Punching', desc: 'Get OUT of the car (E), walk up to a traffic cone or a car, face it, and press F to punch it. (In the city this is how you dent cars — and punch out police officers!)' });
     else if (type === 'slalom') L.push({ type, title: 'Slalom cones', desc: 'Weave through the slalom cones down the middle lane: pass each cone gate in order (A/D gently!) and reach the far end. Slow and smooth wins.' });
     else if (type === 'roundabout') { const a = [180, 360, 540][sub % 3]; L.push({ type, amount: a, title: 'Roundabout', desc: `Drive onto the roundabout ring at the west end and go around it for ${a}° of turning. Signal-free, just keep it smooth!` }); }
     else L.push({ type, title: 'Handbrake stop', desc: 'Get over 20 km/h, then tap/hold SPACE (handbrake) to come to a quick controlled stop — like a real emergency brake. Don\'t overdo it or you\'ll spin!' });
@@ -4945,9 +5021,18 @@ function updateSchool(dt) {
       prog = d < 9 ? '🅿️ Hold still right there…' : `🧭 ${Math.round(d)} m to the parking spot`;
       done = S.stopT > 1; break;
     }
-    case 'punch':
-      prog = '👊 Get out (E), walk up to a cone or car, press F';
-      done = ev === 'punch'; break;
+    case 'belt':
+      prog = seatbeltOn ? '🔒 Belt ON — well done!' : '🔒 Press Y to buckle up';
+      done = ev === 'belt' && seatbeltOn; break;
+    case 'lights':
+      prog = lightsOn ? '💡 Lights ON — see the beam ahead!' : '💡 Press L to turn the headlights ON';
+      done = ev === 'lights' && lightsOn; break;
+    case 'signalL': case 'signalR': {
+      const on = L.type === 'signalL' ? leftSignal : rightSignal;
+      if (driving && on) S.accum += moved;
+      prog = `${L.type === 'signalL' ? '⬅' : '➡'} Signal ${on ? 'ON — keep rolling a few metres…' : '— press ' + (L.type === 'signalL' ? 'Z' : 'X') + ' to signal BEFORE turning'} (${Math.min(Math.round(S.accum), 6)} / 6 m)`;
+      done = S.accum > 6; break;
+    }
     case 'slalom': {
       const g = SCHOOL_SLALOM[Math.min(S.gate, SCHOOL_SLALOM.length - 1)];
       if (S.gate < SCHOOL_SLALOM.length && Math.hypot(p.x - g.x, p.z - g.z) < 6) S.gate++;
@@ -4971,11 +5056,12 @@ function updateSchool(dt) {
 }
 function snapCamBehindCar() { // jump the camera straight behind the car (no swooping across the map)
   const p = currentCar.group.position, h = currentCar.heading;
-  camera.position.set(p.x - Math.sin(h) * 8.6, p.y + 3.1, p.z - Math.cos(h) * 8.6);
+  const far = camMode === 1;
+  camera.position.set(p.x - Math.sin(h) * (far ? 15 : 8.6), p.y + (far ? 6 : 3.1), p.z - Math.cos(h) * (far ? 15 : 8.6));
   camera.lookAt(p.x, p.y + 1.2, p.z);
 }
 function enterSchoolTeleport() { // 🎓 into the training ground: your car on the start line, no traffic anywhere
-  playerCar.group.position.set(TRAIN_CX - 75, 0, TRAIN_CZ);
+  playerCar.group.position.set(TRAIN_CX - 45, 0, TRAIN_CZ); // start just past the roundabout, clear view down the lane
   playerCar.heading = Math.PI / 2; playerCar.group.rotation.y = Math.PI / 2;
   playerCar.group.rotation.x = 0; playerCar.group.rotation.z = 0;
   playerCar.vel.set(0, 0, 0); playerCar.engineOn = true;
@@ -5058,6 +5144,7 @@ function loop(now) {
     try { updateMachineGun(dt); } catch (e) { if (!window.__gunErr) { window.__gunErr = 1; console.error('machine gun update failed', e); } }
     try { updateCannon(dt); } catch (e) { if (!window.__cannonErr) { window.__cannonErr = 1; console.error('cannon update failed', e); } }
     try { updateSchool(dt); } catch (e) { if (!window.__schoolErr) { window.__schoolErr = 1; console.error('school update failed', e); } }
+    try { updateLightsSignals(); } catch (e) { if (!window.__lightsErr) { window.__lightsErr = 1; console.error('lights update failed', e); } }
     try { updateEvacuation(dt); } catch (e) { if (!window.__evacErr) { window.__evacErr = 1; console.error('evacuation update failed', e); } }
     try { updatePickables(dt); } catch (e) { if (!window.__pickErr) { window.__pickErr = 1; console.error('pickable update failed', e); } }
     try { updateTow(dt); } catch (e) { if (!window.__towErr) { window.__towErr = 1; console.error('tow update failed', e); } }
