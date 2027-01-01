@@ -1110,7 +1110,7 @@ function applyCarSelection(id, fromLoad = false) {
 }
 if (selectedCarId !== 'sedan') applyCarSelection(selectedCarId, true); // your saved car greets you in the driveway
 function renderShop() {
-  $('shopMoney').textContent = `💰 $${money.toLocaleString()} — earn $100 for every 5 school lessons finished 🎓`;
+  $('shopMoney').textContent = `💰 $${money.toLocaleString()} — earn $50 for every school lesson you finish 🎓`;
   const shopBtn = $('shopBtn'); if (shopBtn) shopBtn.textContent = `🛒 Shop $${money.toLocaleString()}`;
   const list = $('shopList'); list.innerHTML = '';
   for (const c of SHOP_CARS) {
@@ -1132,13 +1132,12 @@ function openShop() { renderShop(); $('shop').classList.remove('hidden'); }
 $('shopBtn')?.addEventListener('click', () => { openShop(); canvas.focus(); });
 $('startShopBtn')?.addEventListener('click', () => openShop());
 $('shopClose').addEventListener('click', () => { $('shop').classList.add('hidden'); if (started) canvas.focus(); });
-function earnLessonMoney() { // called on every completed lesson: $100 per 5 finished
+function earnLessonMoney() { // called on every completed lesson: 💰 $50 for EVERY lesson finished
   lessonsDoneTotal++;
-  const due = lessonsDoneTotal % 5 === 0;
-  if (due) money += 100;
+  money += 50;
   saveEconomy();
   renderShop();
-  return due;
+  return true;
 }
 renderShop();
 let wanted = 0, escapeT = 0, catchRisk = 0, lastReinforceAt = -99, waterWelcomed = false;
@@ -5151,8 +5150,45 @@ function completeLesson() {
   if (lessonState.doneT > 0) return;
   lessonState.doneT = 1.4;
   const paid = earnLessonMoney(); // 💰 $100 for every 5 lessons finished (saved forever)
-  showMsg(paid ? '✅ Lesson complete! 💰 +$100 bonus (every 5 lessons) — spend it in the 🛒 Shop!' : '✅ Lesson complete! Well done!', 1800);
+  showMsg(paid ? '✅ Lesson complete! 💰 +$50 — spend it in the 🛒 Shop!' : '✅ Lesson complete! Well done!', 1800);
   noiseBurst(0.2, 0.18, 1800); thump(0.3);
+}
+/* 🧭 ground GPS: a glowing BLUE line of dots on the floor from you to the lesson target + a pulsing target pin */
+let gpsGroup = null, gpsDiscs = [], gpsRing = null, gpsPin = null, gpsMat = null;
+function updateGPS() {
+  if (!gpsGroup) {
+    gpsGroup = new THREE.Group();
+    gpsMat = new THREE.MeshBasicMaterial({ color: 0x22aaff, transparent: true, opacity: 0.85 });
+    const discGeo = new THREE.CylinderGeometry(0.55, 0.55, 0.09, 12);
+    for (let i = 0; i < 46; i++) { const d = new THREE.Mesh(discGeo, gpsMat); gpsGroup.add(d); gpsDiscs.push(d); }
+    gpsRing = new THREE.Mesh(new THREE.RingGeometry(1.5, 1.95, 28), gpsMat);
+    gpsRing.rotation.x = -Math.PI / 2; gpsGroup.add(gpsRing);
+    gpsPin = new THREE.Mesh(new THREE.ConeGeometry(0.7, 1.7, 4), gpsMat);
+    gpsPin.rotation.x = Math.PI; gpsGroup.add(gpsPin);
+    scene.add(gpsGroup);
+  }
+  let at = null;
+  if (schoolMode && started && lessonState) {
+    const L = SCHOOL_LESSONS[lessonIdx], S = lessonState;
+    if (L.type === 'goto' || L.type === 'park') at = { x: L.x, z: L.z };
+    else if (L.type === 'stopsign') at = { x: TRAIN_CX - 20, z: TRAIN_CZ + 7 };
+    else if (L.type === 'slalom') at = SCHOOL_SLALOM[Math.min(S.gate || 0, SCHOOL_SLALOM.length - 1)];
+    else if (L.type === 'follow' && schoolCar) at = schoolCar.group.position;
+  }
+  if (!at) { gpsGroup.visible = false; return; }
+  gpsGroup.visible = true;
+  const p = (driving ? currentCar : playerPerson).group.position;
+  const n = gpsDiscs.length;
+  for (let i = 0; i < n; i++) {
+    const t = (i + 0.5) / n;
+    gpsDiscs[i].position.set(p.x + (at.x - p.x) * t, 0.07, p.z + (at.z - p.z) * t);
+  }
+  gpsMat.opacity = 0.65 + 0.3 * Math.sin(elapsed * 4);
+  gpsRing.position.set(at.x, 0.08, at.z);
+  const pulse = 1 + 0.16 * Math.sin(elapsed * 4);
+  gpsRing.scale.set(pulse, pulse, 1);
+  gpsPin.position.set(at.x, 3.1 + 0.45 * Math.sin(elapsed * 3), at.z);
+  gpsPin.rotation.y = elapsed * 1.5;
 }
 function updateSchool(dt) {
   if (!schoolMode || !started || !lessonState) return;
@@ -5417,6 +5453,7 @@ function loop(now) {
     try { updateSchool(dt); } catch (e) { if (!window.__schoolErr) { window.__schoolErr = 1; console.error('school update failed', e); } }
     try { updateLightsSignals(); } catch (e) { if (!window.__lightsErr) { window.__lightsErr = 1; console.error('lights update failed', e); } }
     try { updateSchoolCar(dt); } catch (e) { if (!window.__schoolCarErr) { window.__schoolCarErr = 1; console.error('school car update failed', e); } }
+    try { updateGPS(); } catch (e) { if (!window.__gpsErr) { window.__gpsErr = 1; console.error('gps update failed', e); } }
     try { updateEvacuation(dt); } catch (e) { if (!window.__evacErr) { window.__evacErr = 1; console.error('evacuation update failed', e); } }
     try { updatePickables(dt); } catch (e) { if (!window.__pickErr) { window.__pickErr = 1; console.error('pickable update failed', e); } }
     try { updateTow(dt); } catch (e) { if (!window.__towErr) { window.__towErr = 1; console.error('tow update failed', e); } }
