@@ -4856,14 +4856,16 @@ $('engineBtn').addEventListener('click', () => { toggleEngine(); canvas.focus();
 $('resetBtn').addEventListener('click', () => {
   const car = driving ? currentCar : (nearCar || currentCar);
   car.vel.set(0, 0, 0);
-  const spots = [[HOME_SPAWN.x, HOME_SPAWN.z, HOME_SPAWN.heading], [-30, -26.8, Math.PI / 2], [33.2, -30, Math.PI], [-26.8, 30, -Math.PI / 2]];
-  const s = pick(spots);
-  car.group.position.set(s[0], 0, s[1]); car.heading = s[2]; car.group.rotation.y = s[2];
+  // ↺ Reset always brings the car home to YOUR driveway (nose-in, like spawn)
+  car.group.position.set(HOME_SPAWN.x, 0, HOME_SPAWN.z);
+  car.heading = HOME_SPAWN.heading; car.group.rotation.y = HOME_SPAWN.heading;
+  car.group.rotation.x = 0; car.group.rotation.z = 0;
   car.damage = Math.max(0, car.damage - 25);
   car.fuel = Math.max(car.fuel || 0, 35); // emergency splash of fuel so you're never stranded for good
-  camYawOff = 0;
+  camYawOff = 0; camYaw = HOME_SPAWN.heading; camPitch = 0.32;
+  if (driving) { camMode = 0; snapCamBehindCar(); }
   clearPoliceChase(false);
-  showMsg('↺ Car reset to the road', 1300);
+  showMsg('↺ Car reset — back home in your driveway 🏠', 1500);
   canvas.focus();
 });
 $('playBtn').addEventListener('click', () => {
