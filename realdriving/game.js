@@ -2451,7 +2451,7 @@ function updateDriving(dt) {
   const handbrake = keys['Space'];
   const steerIn = (keys['KeyA'] || keys['ArrowLeft'] ? 1 : 0) - (keys['KeyD'] || keys['ArrowRight'] ? 1 : 0);
   // fuel burns while driving (faster the harder you push it)
-  car.fuel = clamp((car.fuel ?? 100) - dt * (car.engineOn === false ? 0 : (0.3 + Math.abs(fwdSpeed) * 0.035 + (gasRaw ? 0.35 : 0))), 0, 100);
+  if (!schoolMode) car.fuel = clamp((car.fuel ?? 100) - dt * (car.engineOn === false ? 0 : (0.3 + Math.abs(fwdSpeed) * 0.035 + (gasRaw ? 0.35 : 0))), 0, 100); // 🎓 school cars never run dry
   if (car.fuel <= 20 && !car._lowWarned) { car._lowWarned = true; showMsg('⛽ Low fuel! Find a gas station!', 2200); }
   if (car.fuel > 30) car._lowWarned = false;
   if (car.fuel <= 0 && !car._fuelOutMsg) { car._fuelOutMsg = true; showMsg('⛽ Out of fuel! Coast to a stop — walk to a gas station... or reset (↺ gives you emergency fuel)', 3200); }
@@ -2845,7 +2845,7 @@ function updateBoating(dt) {
   const gas = (keys['KeyW'] || keys['ArrowUp']) && (car.fuel ?? 100) > 0 && car.engineOn !== false;
   const brakeKey = keys['KeyS'] || keys['ArrowDown'];
   const steerIn = (keys['KeyA'] || keys['ArrowLeft'] ? 1 : 0) - (keys['KeyD'] || keys['ArrowRight'] ? 1 : 0);
-  if (car.engineOn !== false) car.fuel = clamp((car.fuel ?? 100) - dt * (gas ? 1.1 : 0.15), 0, 100);
+  if (car.engineOn !== false && !schoolMode) car.fuel = clamp((car.fuel ?? 100) - dt * (gas ? 1.1 : 0.15), 0, 100); // 🎓 no fuel drain in school
   const fwd = new THREE.Vector3(Math.sin(car.heading), 0, Math.cos(car.heading));
   const fwdSpeed = car.vel.dot(fwd);
   if (gas && fwdSpeed < 38) car.vel.addScaledVector(fwd, 15 * dt);
@@ -2926,7 +2926,7 @@ function updateFlight(dt) {
   if (!onGround && !gas && !brakeKey && !car._landing && car.engineOn !== false && (car.fuel ?? 100) > 0) {
     car.throttle = lerp(car.throttle, 0.85, 1 - Math.exp(-0.4 * dt));
   }
-  car.fuel = clamp((car.fuel ?? 100) - dt * (0.25 + car.throttle * 1.15), 0, 100);
+  if (!schoolMode) car.fuel = clamp((car.fuel ?? 100) - dt * (0.25 + car.throttle * 1.15), 0, 100); // 🎓 no fuel drain in school
   if ((car.fuel || 0) <= 0) car.throttle = 0;
   if (car.engineOn === false) car.throttle = 0; // engine off = glide down
   const targetSpeed = car.throttle * 62;
@@ -3313,6 +3313,7 @@ function spawnBombMesh(start, vel, fuseDelay) {
   bombs.push({ obj: grp, vel, spin: rand(4, 9), landed: false, fuseDelay, topMat });
 }
 function dropBomb(dir = 1) { // dir=1 forward (B), dir=-1 backward (Q)
+  if (schoolMode) { showMsg('🎓 No bombs in Driving School — lessons only!', 1500); return; }
   if (bombStock < 1) {
     const waitS = Math.max(1, Math.ceil((1 - bombStock) * 2));
     showMsg(`⏳ Bomb reloading… next one in ${waitS}s`, 1400);
@@ -4753,7 +4754,7 @@ function updateHUD(fwdSpeed) {
     $('wantedFill').style.background = pct >= 80 ? '#ff1744' : pct >= 45 ? '#ff2d2d' : '#ff7a3c';
     $('wantedPct').textContent = pct + '%' + (pct >= 90 ? ' — CATCHING YOU!' : pct >= 60 ? ' — almost caught!' : pct >= 25 ? ' — closing in!' : ' — losing them…');
   }
-  $('bombVal').textContent = '💣'.repeat(Math.floor(bombStock + 1e-6)) + (bombStock < 5 ? ' ⏳' : '');
+  $('bombVal').textContent = schoolMode ? '🎓 none in school' : '💣'.repeat(Math.floor(bombStock + 1e-6)) + (bombStock < 5 ? ' ⏳' : '');
   $('beltVal').textContent = driving ? (seatbeltOn ? '🔒 Belt ON' : '⚠️ Belt OFF (Y)') : '🔒 Belt (Y in car)';
   $('beltVal').style.color = (driving && !seatbeltOn) ? '#ff6a55' : '#8fd89f';
   $('engineBtn').textContent = currentCar.engineOn ? '⏻ Engine: ON' : '⏻ Engine: OFF';
@@ -5136,7 +5137,7 @@ function enterSchoolTeleport() { // 🎓 into the training ground: your car on t
   playerCar.heading = Math.PI / 2; playerCar.group.rotation.y = Math.PI / 2;
   playerCar.group.rotation.x = 0; playerCar.group.rotation.z = 0;
   playerCar.vel.set(0, 0, 0); playerCar.engineOn = true;
-  playerCar.fuel = Math.max(playerCar.fuel || 0, 80);
+  playerCar.fuel = 100; // 🎓 school car starts full — and never drains in school
   currentCar = playerCar; driving = true; playerPerson.group.visible = false;
   camMode = 1; camYaw = Math.PI / 2; camYawOff = 0; camPitch = 0.32; // far behind-car view: see the whole training lane
   clearPoliceChase(false);
