@@ -4969,6 +4969,11 @@ function updateSchool(dt) {
   S.lastX = p.x; S.lastZ = p.z; S.prevH = h; S.prevEngine = currentCar.engineOn; S.prevCam = camMode;
   if (done) completeLesson();
 }
+function snapCamBehindCar() { // jump the camera straight behind the car (no swooping across the map)
+  const p = currentCar.group.position, h = currentCar.heading;
+  camera.position.set(p.x - Math.sin(h) * 8.6, p.y + 3.1, p.z - Math.cos(h) * 8.6);
+  camera.lookAt(p.x, p.y + 1.2, p.z);
+}
 function enterSchoolTeleport() { // 🎓 into the training ground: your car on the start line, no traffic anywhere
   playerCar.group.position.set(TRAIN_CX - 75, 0, TRAIN_CZ);
   playerCar.heading = Math.PI / 2; playerCar.group.rotation.y = Math.PI / 2;
@@ -4978,6 +4983,7 @@ function enterSchoolTeleport() { // 🎓 into the training ground: your car on t
   currentCar = playerCar; driving = true; playerPerson.group.visible = false;
   camMode = 0; camYaw = Math.PI / 2; camYawOff = 0; camPitch = 0.32;
   clearPoliceChase(false);
+  snapCamBehindCar();
 }
 function exitSchoolTeleport() { // back home to the driveway, free driving
   schoolMode = false;
@@ -4989,6 +4995,7 @@ function exitSchoolTeleport() { // back home to the driveway, free driving
   currentCar = playerCar; driving = true; playerPerson.group.visible = false;
   camMode = 0; camYaw = HOME_SPAWN.heading; camYawOff = 0; camPitch = 0.32;
   clearPoliceChase(false);
+  snapCamBehindCar();
 }
 $('schoolBtn').addEventListener('click', () => {
   started = true;

@@ -6,7 +6,7 @@
 <title>Realistic 3D Game</title>
 <meta name="description" content="Realistic 3D Game: everyday cars, real houses, traffic, crashing, and getting out to walk around. No nitro.">
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=30">
 <script type="importmap">
 { "imports": { "three": "./vendor/three.module.min.js" } }
 </script>
@@ -46,7 +46,7 @@
     <div id="prompt" class="hidden"></div>
     <div id="msg" role="status"></div>
 
-    <div id="schoolCard" class="hidden">
+    <div id="schoolCard" class="hidden" style="position:absolute;left:50%;top:58px;transform:translateX(-50%);width:min(640px,94vw);z-index:7;">
       <div id="schoolTitle">🎓 Driving School</div>
       <div id="schoolDesc"></div>
       <div id="schoolProg"></div>
@@ -133,11 +133,11 @@
       <p class="nonitro">No nitro. No weapons. Just the street.</p>
       <button id="playBtn" type="button">Start driving</button>
       <button id="schoolBtn" type="button">🎓 Driving School — 1,000 lessons</button>
-      <p class="version">Version <span id="version">0.30.0</span></p>
+      <p class="version">Version <span id="version">0.30.1</span></p>
     </div>
   </div>
 </div>
-<script type="module" src="game.js?v=69"></script>
+<script type="module" src="game.js?v=70"></script>
 <script>
   fetch('../VERSION?t=' + Date.now(), { cache: 'no-store' })
     .then(function (r) { return r.text(); })
