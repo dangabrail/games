@@ -37,10 +37,10 @@ const hemi = new THREE.HemisphereLight(0xcfe6ff, 0x6b7050, 0.85);
 scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xfff2d8, 2.0);
 sun.castShadow = true;
-sun.shadow.mapSize.set(isCoarse ? 512 : 1024, isCoarse ? 512 : 1024);
-sun.shadow.camera.left = -55; sun.shadow.camera.right = 55;
-sun.shadow.camera.top = 55; sun.shadow.camera.bottom = -55;
-sun.shadow.camera.far = 260;
+sun.shadow.mapSize.set(isCoarse ? 512 : 2048, isCoarse ? 512 : 2048);
+sun.shadow.camera.left = -95; sun.shadow.camera.right = 95; // wide enough that the view never falls off the shadow edge (training ground / other cities)
+sun.shadow.camera.top = 95; sun.shadow.camera.bottom = -95;
+sun.shadow.camera.far = 340;
 sun.shadow.bias = -0.0006;
 scene.add(sun); scene.add(sun.target);
 
