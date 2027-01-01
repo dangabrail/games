@@ -110,6 +110,13 @@ const ROADS = [-210, -150, -90, -30, 30, 90, 150, 210]; // road centre lines (x 
 const COUNTRY2_OX = 700;                 // second country sits 700m east across the ocean
 const WATER_CX = 420, WATER_CZ = 180, WATER_HALF = 124; // the Water City: a floating platform city in the south-east ocean
 function regionOx(x) { return x > 560 ? COUNTRY2_OX : (x > 340 ? WATER_CX : 0); }
+const BRIDGE2 = { ax: 536, az: 184, bx: 614, bz: 128 }; // Water City east edge -> country-2 south-west shore
+function bridge2Frame(x, z) {
+  const dx = BRIDGE2.bx - BRIDGE2.ax, dz = BRIDGE2.bz - BRIDGE2.az, L = Math.hypot(dx, dz);
+  const ux = dx / L, uz = dz / L, rx = x - BRIDGE2.ax, rz = z - BRIDGE2.az;
+  return [rx * ux + rz * uz, -rx * uz + rz * ux, L];
+}
+function onBridge2(x, z, hw = 8) { const [al, pe, L] = bridge2Frame(x, z); return al > -5 && al < L + 5 && Math.abs(pe) < hw; }
 function clampToCountry(pos) {
   // no invisible walls: you can drive/walk out into the ocean in any direction
   pos.x = clamp(pos.x, -340, 1020);
@@ -119,6 +126,7 @@ function waterDepth(x, z) {
   // how deep the water is here (0 on land, up to 2.4m out at sea, deepening past every shoreline)
   if (Math.abs(x - WATER_CX) < WATER_HALF + 2 && Math.abs(z - WATER_CZ) < WATER_HALF + 2) return 0; // Water City deck is dry
   if (x > 244 && x < 304 && z > WATER_CZ - 8 && z < WATER_CZ + 8) return 0; // bridge causeway to the Water City is dry
+  if (onBridge2(x, z, 8)) return 0; // Water City -> country-2 bridge is dry
   if (x < 380) {
     if (x > 34 && x < 56 && z < 0 && z >= -262) return 0; // mountain pass land stays dry
     let d = 0;
@@ -142,6 +150,7 @@ const pedestrians = [];
 const clouds = [];
 
 function onRoad(x, z) {
+  if (onBridge2(x, z, 8)) return true; // bridge to country 2
   if (x > 200 && x < 304 && Math.abs(z - WATER_CZ) < ROAD_W / 2 + 1) return true; // bridge approach road + causeway
   const ox = regionOx(x);
   if (ox === WATER_CX) {
@@ -152,6 +161,7 @@ function onRoad(x, z) {
   return ROADS.some(r => Math.abs(x - r) < ROAD_W / 2 + 1) || ROADS.some(r => Math.abs(z - r) < ROAD_W / 2 + 1);
 }
 function onSidewalk(x, z) {
+  if (onBridge2(x, z, 10.5)) return true;
   if (x > 200 && x < 304 && Math.abs(z - WATER_CZ) < ROAD_W / 2 + 3.2) return true;
   const ox = regionOx(x);
   if (ox === WATER_CX) {
@@ -1361,6 +1371,33 @@ const waterLots = [];
       pil.position.set(bx, -1.8, CZ + s * 5.5); scene.add(pil);
     }
   }
+  // 🌉 BRIDGE from the Water City east edge all the way to country 2 (the other country, not home!)
+  {
+    const { ax, az, bx, bz } = BRIDGE2;
+    const dx = bx - ax, dz = bz - az, L = Math.hypot(dx, dz), ux = dx / L, uz = dz / L;
+    const mx = (ax + bx) / 2, mz = (az + bz) / 2, yaw = Math.atan2(-dz, dx);
+    const deck2 = new THREE.Mesh(new THREE.BoxGeometry(L + 14, 2.2, 13),
+      new THREE.MeshStandardMaterial({ map: dirtTex, color: 0x8fa8a4, roughness: 0.95 }));
+    deck2.position.set(mx, -1.12, mz); deck2.rotation.y = yaw; deck2.receiveShadow = true; scene.add(deck2);
+    const road2 = new THREE.Mesh(new THREE.PlaneGeometry(L + 14, 12), M.asphalt);
+    road2.rotation.x = -Math.PI / 2; road2.rotation.z = yaw; road2.position.set(mx, 0.03, mz); road2.receiveShadow = true; scene.add(road2);
+    for (const s of [-1, 1]) {
+      const railC = new THREE.Vector3(mx - uz * s * 6.4, 0.85, mz + ux * s * 6.4);
+      const rail = box(L + 14, 0.5, 0.4, pontMat, railC.x, railC.y, railC.z, false);
+      rail.rotation.y = yaw; scene.add(rail);
+      for (let seg = 0; seg < 6; seg++) { // segmented rail colliders along the span
+        const t0 = seg / 6, t1 = (seg + 1) / 6;
+        const xA = ax + dx * t0 - uz * s * 6.4, zA = az + dz * t0 + ux * s * 6.4;
+        const xB = ax + dx * t1 - uz * s * 6.4, zB = az + dz * t1 + ux * s * 6.4;
+        houseColliders.push({ minX: Math.min(xA, xB) - 0.5, maxX: Math.max(xA, xB) + 0.5, minZ: Math.min(zA, zB) - 0.5, maxZ: Math.max(zA, zB) + 0.5, name: 'the country-2 bridge rail' });
+      }
+    }
+    for (const t of [0.12, 0.32, 0.52, 0.72, 0.9]) {
+      const pil = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.8, 4.5, 10), pontMat);
+      pil.position.set(ax + dx * t, -1.8, az + dz * t); scene.add(pil);
+    }
+    makeSign(bx + 4, bz + 10, 2.2, '#b06a48', 'COUNTRY 2');
+  }
   // boat dock on the south-west edge with its own speedboat moored alongside
   {
     const pier = new THREE.Mesh(new THREE.BoxGeometry(36, 1.8, 12),
@@ -1555,6 +1592,39 @@ parkedCars.push(plane2);
   houseBounds.push({ minX: 70.8, maxX: 81.2, minZ: 234.3, maxZ: 241.7 });
   houseColliders.push({ minX: 70.8, maxX: 81.2, minZ: 234.3, maxZ: 241.7, name: 'a boat store' });
   parkedCars.push(spawnBoat(0xe8e8e8, 95.5, 272, 0)); // moored by the pier, nose out to sea
+/* ---------- boat fuel docks ⛽🚤 floating petrol stations for boats ---------- */
+const boatFuelDocks = [];
+function makeBoatFuelDock(x, z) {
+  const g = new THREE.Group();
+  const pont = new THREE.Mesh(new THREE.BoxGeometry(11, 1.1, 7),
+    new THREE.MeshStandardMaterial({ map: dirtTex, color: 0x707880, roughness: 0.9 }));
+  pont.position.y = -0.25; pont.receiveShadow = true; g.add(pont);
+  const pumpMat = new THREE.MeshStandardMaterial({ color: 0xc0392b, roughness: 0.6, metalness: 0.3 });
+  g.add(box(1.1, 1.7, 0.8, pumpMat, -2.5, 1.1, 0, false));
+  g.add(box(1.1, 1.7, 0.8, pumpMat, 2.5, 1.1, 0, false));
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 4.2, 8), M.darkMetal);
+  pole.position.set(0, 2.1, -2.8); g.add(pole);
+  const fuelTex = canvasTexture(256, (cg, s) => {
+    cg.fillStyle = '#c0392b'; cg.fillRect(0, 0, s, s);
+    cg.fillStyle = '#fff'; cg.font = 'bold 92px sans-serif'; cg.textAlign = 'center'; cg.textBaseline = 'middle';
+    cg.fillText('FUEL', s / 2, s / 2 + 4);
+  });
+  const fsign = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 2),
+    new THREE.MeshStandardMaterial({ map: fuelTex, side: THREE.DoubleSide, emissive: 0x661111, emissiveIntensity: 0.4 }));
+  fsign.position.set(0, 3.6, -2.8); g.add(fsign);
+  const buoyMat = new THREE.MeshStandardMaterial({ color: 0xe8762a, roughness: 0.7 });
+  for (const [bx2, bz2] of [[-6, -4], [6, -4], [-6, 4], [6, 4]]) {
+    const buoy = new THREE.Mesh(new THREE.SphereGeometry(0.55, 10, 8), buoyMat);
+    buoy.position.set(bx2, -0.35, bz2); g.add(buoy);
+  }
+  g.position.set(x, 0, z);
+  scene.add(g);
+  boatFuelDocks.push({ x, z });
+  return g;
+}
+makeBoatFuelDock(104, 272); // home beach pier
+makeBoatFuelDock(272, 255); // Water City dock
+makeBoatFuelDock(COUNTRY2_OX, 152); // country-2 south shore
 }
 
 const allVehicles = [playerCar, ...parkedCars, ...trafficCars];
@@ -2579,6 +2649,17 @@ function updateBoating(dt) {
   clampToCountry(pos);
   const floatY = wd >= 0.25 ? -0.45 : 0;
   pos.y = lerp(pos.y || 0, floatY, 1 - Math.exp(-4 * dt));
+  // ⛽ refuel alongside a boat fuel dock when you're stopped next to it
+  for (const d of boatFuelDocks) {
+    if (Math.hypot(pos.x - d.x, pos.z - d.z) < 12 && Math.abs(fwdSpeed) < 1.5) {
+      if ((car.fuel ?? 100) < 100) {
+        car.fuel = clamp((car.fuel || 0) + 18 * dt, 0, 100);
+        car._dockMsgT = (car._dockMsgT || 0) - dt;
+        if (car._dockMsgT <= 0) { car._dockMsgT = 2.5; showMsg('⛽ Refueling at the boat dock…', 1600); }
+      }
+      break;
+    }
+  }
   car.group.rotation.y = car.heading;
   car.group.rotation.z = lerp(car.group.rotation.z || 0, Math.sin(elapsed * 0.9) * 0.035 - steerIn * clamp(Math.abs(fwdSpeed) * 0.004, 0, 0.18), 1 - Math.exp(-5 * dt));
   car.group.rotation.x = lerp(car.group.rotation.x || 0, Math.sin(elapsed * 1.25) * 0.025 - (gas ? 0.03 : 0), 1 - Math.exp(-5 * dt));
@@ -2613,15 +2694,21 @@ function updateFlight(dt) {
   // SPACE toggles take-off (on the ground) and landing (in the air)
   const spaceDown = !!keys['Space'];
   if (spaceDown && !car._spacePrev) {
-    if (onGround && !car._takeoff) { car._takeoff = true; car._landing = false; showMsg('✈️ Taking off!', 1400); }
-    else if (!onGround && car._takeoff) { car._takeoff = false; car._landing = true; showMsg('✈️ Landing...', 1400); }
-    else if (!onGround && car._landing) { car._landing = false; showMsg('✈️ Going around!', 1400); }
+    if (onGround && !car._takeoff) {
+      car._takeoff = true; car._landing = false; car._nav = true; // autopilot does all the work: fly to the other island
+      car._dest = car._inCountry2
+        ? { x: 170, z: 110, heading: Math.PI, label: 'the home island' }
+        : { x: COUNTRY2_OX + 40, z: 0, heading: Math.PI / 2, label: 'the other country' };
+      showMsg('✈️ Taking off — autopilot will fly you to ' + car._dest.label + '! (SPACE to land, A/D to take over)', 2400);
+    }
+    else if (!onGround && car._takeoff) { car._takeoff = false; car._landing = true; showMsg('✈️ Landing... (autopilot flies the approach)', 1600); }
+    else if (!onGround && car._landing) { car._landing = false; car._nav = true; showMsg('✈️ Going around — climbing (autopilot resuming)', 1600); }
   }
   car._spacePrev = spaceDown;
   if (gas && car._landing) car._landing = false; // throttling up cancels the landing
   if (car._takeoff && car.engineOn !== false) { car.throttle = Math.max(car.throttle, 0.85); if (pos.y > 25) car._takeoff = false; }
   if (car._landing && !onGround) car.throttle = lerp(car.throttle, 0.32, 1 - Math.exp(-0.8 * dt)); // settle to a gentle approach speed
-  if (onGround) car._landing = false;
+  if (onGround) { car._landing = false; if (!car._takeoff) car._nav = false; }
   if (onGround && !gas && !brakeKey && !car._takeoff) car.throttle *= Math.exp(-1.2 * dt); // auto-brake to a stop after touchdown
   // autopilot cruise: hands off the throttle and she holds ~53 m/s herself (SPACE handles take-off/landing)
   if (!onGround && !gas && !brakeKey && !car._landing && car.engineOn !== false && (car.fuel ?? 100) > 0) {
@@ -2633,11 +2720,26 @@ function updateFlight(dt) {
   const targetSpeed = car.throttle * 62;
   car._flySpeed = lerp(car._flySpeed || 0, targetSpeed, 1 - Math.exp(-(onGround ? 0.8 : 1.4) * dt));
   const speed = car._flySpeed;
-  // heading + banking
+  // heading + banking (autopilot steers itself to the destination island/runway unless you grab A/D)
   const turnFactor = onGround ? clamp(speed / 20, 0, 1.2) : clamp(speed / 25, 0.3, 1.3);
-  car.heading += steerIn * dt * 0.55 * turnFactor;
+  let effSteer = steerIn;
+  if (!onGround && steerIn !== 0) car._nav = false; // hands on the controls = autopilot off
+  if (car._nav && !onGround && car._dest && steerIn === 0) {
+    const dest = car._dest;
+    const ddx = dest.x - pos.x, ddz = dest.z - pos.z, dd = Math.hypot(ddx, ddz);
+    car._navDist = dd;
+    let desiredH = Math.atan2(ddx, ddz);
+    const alignErr = Math.abs(((desiredH - car.heading + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
+    if (dd < 75 && alignErr < 0.6) { // lined up with the runway: final approach, then she lands herself
+      desiredH = dest.heading;
+      if (!car._landing) { car._landing = true; car._takeoff = false; showMsg('✈️ Autopilot landing — ' + dest.label + ' runway ahead!', 2000); }
+    }
+    const herr = ((desiredH - car.heading + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+    effSteer = clamp(herr * 1.5, -1, 1);
+  }
+  car.heading += effSteer * dt * 0.55 * turnFactor;
   car.group.rotation.y = car.heading;
-  car.group.rotation.z = lerp(car.group.rotation.z || 0, onGround ? 0 : steerIn * 0.5, 1 - Math.exp(-5 * dt));
+  car.group.rotation.z = lerp(car.group.rotation.z || 0, onGround ? 0 : effSteer * 0.5, 1 - Math.exp(-5 * dt));
   // climb/sink: lifts off above ~27 m/s; landing mode (Space) descends gently at -4.5 m/s
   let targetVy = speed > 27 ? clamp((speed - 27) * 0.32, 0, 11) : (onGround ? 0 : -3);
   if (!onGround && !car._landing) {
@@ -2645,19 +2747,25 @@ function updateFlight(dt) {
     const holdVy = clamp((45 - pos.y) * 0.3, -3.5, 9);
     targetVy = speed > 27 ? holdVy : Math.min(holdVy, -3);
   }
-  if (car._landing && !onGround) targetVy = pos.y < 7 ? -1.8 : -4.5; // gentle flare near the ground
+  if (car._landing && !onGround) targetVy = pos.y < 7 ? -1.8 : (car._nav && (car._navDist || 0) > 150 ? -2.4 : -4.5); // gentle flare near the ground, shallow descent when still far out
   car.vy = lerp(car.vy || 0, targetVy, 1 - Math.exp(-2 * dt));
   const fwd = new THREE.Vector3(Math.sin(car.heading), 0, Math.cos(car.heading));
   pos.addScaledVector(fwd, speed * dt);
   pos.y += car.vy * dt;
   if (pos.y < groundYat) {
     if (car.vy < -9 && !car._bounceCd) {
+      // a crash damages the plane toward 100% — it does NOT just explode (100% still gives you the 5s fuse to escape)
       car._bounceCd = 2;
-      car.damage = clamp(car.damage + 18, 0, 100);
+      car.damage = clamp(car.damage + 12, 0, 100);
       const lp = pos.clone(); lp.y = 1;
       sparks(lp, 24); crashSound(0.6); shake = Math.max(shake, 0.7);
-      showMsg('💥 Hard landing!', 1800);
-      car.vy = 3.5; pos.y = groundYat + 0.1;
+      if (waterDepth(pos.x, pos.z) > 1) {
+        showMsg(`💥 Splashdown! Plane ${Math.round(car.damage)}% damaged — bounce/land gently, don't pile up damage!`, 2000);
+        car.vy = 2.5; pos.y = -0.4;
+      } else {
+        showMsg(`💥 Hard landing! Plane ${Math.round(car.damage)}% damaged`, 1800);
+        car.vy = 3.5; pos.y = groundYat + 0.1;
+      }
     } else {
       pos.y = groundYat; car.vy = 0; // settles into the water if it lands in the sea
     }
@@ -2672,8 +2780,8 @@ function updateFlight(dt) {
   if (pos.y < 9 && pos.y >= 0 && !car._nearCd) {
     const hitHouse = houseBounds.some(b => pos.x > b.minX - 2 && pos.x < b.maxX + 2 && pos.z > b.minZ - 2 && pos.z < b.maxZ + 2);
     if (hitHouse) {
-      car._nearCd = 2;
-      car.damage = clamp(car.damage + 8, 0, 100);
+      car._nearCd = 3;
+      car.damage = clamp(car.damage + 5, 0, 100); // clips chip away at the damage % — no instant explosion
       const hp = pos.clone(); hp.y = 1.5;
       sparks(hp, 18); crashSound(0.4);
       showMsg('⚠ Too low — you clipped a house!', 1600);
@@ -3513,7 +3621,7 @@ function showGameOver() {
 function respawnAtHome() {
   playerCar.damage = 0; playerCar.exploded = false; playerCar.fuse = 0; playerCar.fuel = 100; playerCar.engineOn = true;
   bombStock = 5;
-  if (towing) { scene.remove(towing.truck.group); towing = null; }
+  if (towing) { const towObj = towing.boatTow ? towing.tug : towing.truck; if (towObj) scene.remove(towObj.group); towing = null; }
   for (const lot of houseLots) {
     if (!lot.destroyed) continue;
     lot.destroyed = false; lot.bounds.destroyed = false;
@@ -3868,8 +3976,100 @@ function towRoute(from, to) {
     return q;
   });
 }
+/* ---------- water tow: a little tugboat that rescues stranded boats to the nearest boat fuel dock ---------- */
+function spawnTowBoat(x, z, heading) {
+  const g = new THREE.Group();
+  const paint = new THREE.MeshStandardMaterial({ color: 0xe06a1e, roughness: 0.5, metalness: 0.35 });
+  const white = new THREE.MeshStandardMaterial({ color: 0xf2f0e8, roughness: 0.7 });
+  g.add(box(2.6, 1.2, 7.2, paint, 0, 0.15, 0)); // hull
+  g.add(box(2.2, 0.5, 6.4, M.darkMetal, 0, 0.85, 0, false)); // deck
+  g.add(box(1.9, 1.5, 2.2, white, 0, 1.7, 1.6)); // wheelhouse
+  g.add(box(1.9, 0.7, 0.1, new THREE.MeshStandardMaterial({ color: 0x18242f, roughness: 0.08, metalness: 0.7 }), 0, 2.0, 2.75, false));
+  const stack = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 1.6, 8), M.darkMetal);
+  stack.position.set(0.7, 2.2, 0.4); g.add(stack);
+  const beaconMat = new THREE.MeshStandardMaterial({ color: 0xd87820, emissive: 0xff8c1a, emissiveIntensity: 0.4 });
+  g.add(box(0.5, 0.28, 0.3, beaconMat, 0, 2.6, 1.6, false));
+  g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  g.position.set(x, -0.45, z);
+  g.rotation.order = 'YXZ';
+  g.rotation.y = heading;
+  scene.add(g);
+  return { group: g, heading, wheels: [], beaconMat, _spd: 0 };
+}
+function driveTugToward(tug, target, dt, maxSpeed) {
+  const pos = tug.group.position;
+  const dx = target.x - pos.x, dz = target.z - pos.z;
+  const dist = Math.hypot(dx, dz);
+  tug.heading = angleLerp(tug.heading, Math.atan2(dx, dz), 1 - Math.exp(-1.8 * dt));
+  let sp = Math.min(maxSpeed, Math.max(1.5, dist * 0.8));
+  const cur = tug._spd || 0;
+  tug._spd = lerp(cur, sp, 1 - Math.exp(-(sp < cur ? 2.5 : 0.9) * dt));
+  pos.x += Math.sin(tug.heading) * tug._spd * dt;
+  pos.z += Math.cos(tug.heading) * tug._spd * dt;
+  pos.y = -0.45 + Math.sin(elapsed * 2) * 0.07;
+  tug.group.rotation.y = tug.heading;
+  tug.group.rotation.z = Math.sin(elapsed * 1.7) * 0.03;
+  tug.group.rotation.x = Math.sin(elapsed * 1.3) * 0.02;
+  if (tug._spd > 4 && Math.random() < dt * 16) {
+    const wp = pos.clone(); wp.y = 0.05;
+    wp.x -= Math.sin(tug.heading) * 4; wp.z -= Math.cos(tug.heading) * 4;
+    puff(wp, 0xeef6fa, rand(0.8, 1.3), rand(0.6, 1.1), new THREE.Vector3(rand(-0.5, 0.5), 0.3, rand(-0.5, 0.5)));
+  }
+  clampToCountry(pos); pos.y = -0.45 + Math.sin(elapsed * 2) * 0.07;
+  return dist;
+}
+function updateBoatTow(T, dt) {
+  const boat = T.car, tug = T.tug;
+  T.towT += dt;
+  boat.vel.set(0, 0, 0);
+  playerPerson.group.position.copy(boat.group.position);
+  if (tug.beaconMat) tug.beaconMat.emissiveIntensity = Math.sin(elapsed * 10) > 0 ? 2.4 : 0.2;
+  if (T.towT > 80) { // failsafe: just get the boat fuelled at the dock
+    boat.group.position.set(T.dock.x, -0.45, T.dock.z + 6);
+    boat.fuel = 100; T.phase = 'leave'; T.towT = 0;
+    showMsg('⛽ Your boat is at the fuel dock — tank full!', 2600);
+  }
+  if (T.phase === 'arrive') {
+    const d = driveTugToward(tug, boat.group.position, dt, 15);
+    if (d < 6) {
+      T.phase = 'tow';
+      showMsg('🚤 Rope attached — towing your boat to the fuel dock…', 2400);
+      hornSound();
+    }
+  } else if (T.phase === 'tow') {
+    const d = driveTugToward(tug, T.dock, dt, 9);
+    const behind = tug.group.position.clone();
+    behind.x -= Math.sin(tug.heading) * 10; behind.z -= Math.cos(tug.heading) * 10; behind.y = -0.45 + Math.sin(elapsed * 1.6 + 1) * 0.07;
+    boat.group.position.lerp(behind, 1 - Math.exp(-3 * dt));
+    boat.heading = tug.heading; boat.group.rotation.y = tug.heading;
+    if (d < 5) {
+      boat.fuel = 100;
+      showMsg('⛽ Delivered to the boat fuel dock — tank full!', 2800);
+      doorSound();
+      T.phase = 'leave'; T.towT = 0;
+    }
+  } else if (T.phase === 'leave') {
+    const bp = boat.group.position.clone();
+    boat.group.position.y = -0.45 + Math.sin(elapsed * 1.6 + 1) * 0.07;
+    const away = tug.group.position.clone().add(new THREE.Vector3(Math.sin(tug.heading), 0, Math.cos(tug.heading)).multiplyScalar(45));
+    driveTugToward(tug, away, dt, 13);
+    T.towT += dt;
+    if (T.towT > 16 || tug.group.position.distanceTo(bp) > 48) { scene.remove(tug.group); towing = null; }
+  }
+}
 function requestTow() {
   if (towing) { showMsg('🛻 The tow truck is already on its way!'); return; }
+  if (driving && currentCar.isBoat) { // 🚤 boats get the water tow instead
+    const boat = currentCar;
+    let bestDock = boatFuelDocks[0], bd = 1e9;
+    for (const d of boatFuelDocks) { const dd = Math.hypot(d.x - boat.group.position.x, d.z - boat.group.position.z); if (dd < bd) { bd = dd; bestDock = d; } }
+    const tug = spawnTowBoat(bestDock.x, bestDock.z, Math.atan2(boat.group.position.x - bestDock.x, boat.group.position.z - bestDock.z));
+    towing = { boatTow: true, tug, car: boat, dock: bestDock, phase: 'arrive', towT: 0 };
+    driving = false; playerPerson.group.visible = false; boat.engineOn = false; boat.vel.set(0, 0, 0);
+    showMsg('🚤 Water tow requested — the tugboat is coming to fetch your boat!', 2400);
+    hornSound();
+    return;
+  }
   const car = driving ? currentCar : (nearCar || currentCar);
   let best = null, bd = 1e9;
   for (const s of gasStations) { const d = Math.hypot(s.x - car.group.position.x, s.z - car.group.position.z); if (d < bd) { bd = d; best = s; } }
@@ -3888,7 +4088,9 @@ function requestTow() {
 }
 function updateTow(dt) {
   if (!towing) return;
-  const T = towing, car = T.car, truck = T.truck;
+  const T = towing;
+  if (T.boatTow) { updateBoatTow(T, dt); return; }
+  const car = T.car, truck = T.truck;
   car.vel.set(0, 0, 0);
   playerPerson.group.position.copy(car.group.position); // you ride along inside your car
   if (truck.beaconMat) truck.beaconMat.emissiveIntensity = Math.sin(elapsed * 10) > 0 ? 2.4 : 0.2;
@@ -4027,8 +4229,8 @@ function updatePrompt() {
       ? `💥 EXPLODING IN ${Math.max(0, Math.ceil(currentCar.fuse))}s — PRESS E TO GET OUT!`
       : currentCar.isPlane
       ? (currentCar.group.position.y < 0.4
-          ? '✈️ Press SPACE to take off · E to get out'
-          : (currentCar._landing ? '✈️ Landing… press SPACE to go around' : '✈️ Flying — press SPACE to land'))
+          ? '✈️ Press SPACE — autopilot takes off and flies you to the other island! · E to get out'
+          : (currentCar._landing ? '✈️ Landing (autopilot flies the approach)… press SPACE to go around' : (currentCar._nav ? '✈️ Autopilot flying you to your island — just press SPACE when you want to land' : '✈️ Flying — press SPACE to land')))
       : (currentCar.vel.length() < 1.2 ? 'Press E to get out and walk' : '');
   } else if (arrestT > 0.12) {
     text = `🚔 POLICE ARE ARRESTING YOU ${Math.round(arrestT * 100)}% — RUN! (Shift to sprint)`;
