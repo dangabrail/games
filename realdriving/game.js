@@ -109,6 +109,7 @@ const WORLD = 252;                       // half-size of the ginormous city
 const ROADS = [-210, -150, -90, -30, 30, 90, 150, 210]; // road centre lines (x and z)
 const COUNTRY2_OX = 700;                 // second country sits 700m east across the ocean
 const WATER_CX = 420, WATER_CZ = 180, WATER_HALF = 124; // the Water City: a floating platform city in the south-east ocean
+const TRAIN_CX = 0, TRAIN_CZ = -293; // 🎓 Driving School training ground: a cone-course platform in the north ocean (no city, no traffic)
 function regionOx(x) { return x > 560 ? COUNTRY2_OX : (x > 340 ? WATER_CX : 0); }
 const BRIDGE2 = { ax: 536, az: 184, bx: 614, bz: 128 }; // Water City east edge -> country-2 south-west shore
 function bridge2Frame(x, z) {
@@ -125,6 +126,7 @@ function clampToCountry(pos) {
 function waterDepth(x, z) {
   // how deep the water is here (0 on land, up to 2.4m out at sea, deepening past every shoreline)
   if (Math.abs(x - WATER_CX) < WATER_HALF + 2 && Math.abs(z - WATER_CZ) < WATER_HALF + 2) return 0; // Water City deck is dry
+  if (Math.abs(x - TRAIN_CX) < 94 && z > -339 && z < -249) return 0; // Driving School training deck is dry
   if (x > 244 && x < 304 && z > WATER_CZ - 8 && z < WATER_CZ + 8) return 0; // bridge causeway to the Water City is dry
   if (onBridge2(x, z, 8)) return 0; // Water City -> country-2 bridge is dry
   if (x < 380) {
@@ -1510,6 +1512,42 @@ const waterLots = [];
     }
     makeSign(CX - H - 6, CZ - 10, Math.PI / 2, '#0e7a8a', 'WATER CITY');
   }
+}
+/* ---------- 🎓 DRIVING SCHOOL TRAINING GROUND: a cone course on its own ocean platform (no city, no traffic) ---------- */
+{
+  const TX = TRAIN_CX, TZ = TRAIN_CZ;
+  const pontMatT = new THREE.MeshStandardMaterial({ color: 0x2b4a5a, roughness: 0.6, metalness: 0.5 });
+  const tDeck = new THREE.Mesh(new THREE.BoxGeometry(188, 2.2, 88), M.concrete);
+  tDeck.position.set(TX, -1.12, TZ); tDeck.receiveShadow = true; scene.add(tDeck);
+  const lane = new THREE.Mesh(new THREE.PlaneGeometry(168, 13), M.asphalt); // main practice lane
+  lane.rotation.x = -Math.PI / 2; lane.position.set(TX, 0.03, TZ); lane.receiveShadow = true; scene.add(lane);
+  const lane2 = new THREE.Mesh(new THREE.PlaneGeometry(168, 10), M.asphalt); // second lane (parking/reversing practice)
+  lane2.rotation.x = -Math.PI / 2; lane2.position.set(TX, 0.03, TZ - 24); lane2.receiveShadow = true; scene.add(lane2);
+  const startLine = new THREE.Mesh(new THREE.PlaneGeometry(2, 13), M.whitePaint);
+  startLine.rotation.x = -Math.PI / 2; startLine.position.set(TX - 72, 0.05, TZ); scene.add(startLine);
+  const finishLine = new THREE.Mesh(new THREE.PlaneGeometry(2, 13), M.whitePaint);
+  finishLine.rotation.x = -Math.PI / 2; finishLine.position.set(TX + 72, 0.05, TZ); scene.add(finishLine);
+  // roundabout ring at the west end
+  const ring = new THREE.Mesh(new THREE.RingGeometry(8.5, 10.2, 36), M.whitePaint);
+  ring.rotation.x = -Math.PI / 2; ring.position.set(TX - 58, 0.045, TZ); scene.add(ring);
+  // cone gates down the main lane + a slalom line
+  for (let cx = -64; cx <= 70; cx += 13) { makeCone(cx, TZ - 6.5); makeCone(cx, TZ + 6.5); }
+  for (const [gx, gz] of [[-40, 0], [-15, -4], [10, 0], [35, -4], [60, 0]]) makeCone(gx, TZ + gz);
+  for (let i = 0; i < 5; i++) makeCone(TX - 70 + i * 34, TZ - 24 + (i % 2) * 8); // reversing practice cones
+  // painted parking bays at the east end of the second lane
+  for (let i = 0; i <= 4; i++) {
+    const div = new THREE.Mesh(new THREE.PlaneGeometry(0.35, 9), M.whitePaint);
+    div.rotation.x = -Math.PI / 2; div.position.set(TX + 56 + i * 6, 0.05, TZ - 24); scene.add(div);
+  }
+  const bayBack = new THREE.Mesh(new THREE.PlaneGeometry(24, 0.35), M.whitePaint);
+  bayBack.rotation.x = -Math.PI / 2; bayBack.position.set(TX + 68, 0.05, TZ - 28.5); scene.add(bayBack);
+  // edge pillars into the sea + signs
+  for (const [px, pz] of [[-88, -38], [0, -38], [88, -38], [-88, 38], [0, 38], [88, 38]]) {
+    const pil = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.8, 4.5, 10), pontMatT);
+    pil.position.set(TX + px, -1.8, TZ + pz); scene.add(pil);
+  }
+  makeSign(TX - 84, TZ - 12, Math.PI / 2, '#2e5a88', 'SCHOOL');
+  makeSign(TX + 84, TZ + 10, -Math.PI / 2, '#2e5a88', 'SCHOOL');
 }
 const C2_PALETTES = [
   { wall: 0xf2e6cf, roof: 0xb06a48 }, { wall: 0xe8d8c8, roof: 0xa85f3c },
@@ -3786,6 +3824,7 @@ function doPunch() {
   const hitWall = houseBounds.some(b => ax > b.minX && ax < b.maxX && az > b.minZ && az < b.maxZ) ||
     circleColliders.some(c => Math.hypot(ax - c.x, az - c.z) < c.r + 0.35);
   if (hitWall) {
+    window.__schoolEvent = 'punch'; // punching a cone/wall counts for the school punch lesson
     thump(0.35);
     showMsg('👊 Ouch — solid!', 1100);
   }
@@ -3802,6 +3841,7 @@ function showGameOver() {
 function respawnAtHome() {
   playerCar.damage = 0; playerCar.exploded = false; playerCar.fuse = 0; playerCar.fuel = 100; playerCar.engineOn = true;
   bombStock = 5;
+  if (schoolMode) { schoolMode = false; $('schoolCard').classList.add('hidden'); }
   if (towing) { const towObj = towing.boatTow ? towing.tug : towing.truck; if (towObj) scene.remove(towObj.group); towing = null; }
   for (const lot of houseLots) {
     if (!lot.destroyed) continue;
@@ -4761,22 +4801,21 @@ $('playBtn').addEventListener('click', () => {
 });
 
 /* ---------- 🎓 DRIVING SCHOOL: choose it on the start screen; 1,000 lessons, all different ---------- */
-const SCHOOL_GOTO = [
-  { n: 'the gas station ⛽', x: 60, z: 60 }, { n: 'the airport runway ✈️', x: 170, z: 0 },
-  { n: 'the beach 🏖️', x: 67, z: 238 }, { n: 'the boat dock ⛵', x: 95, z: 258 },
-  { n: 'the mountain pass 🏔️', x: 45, z: -250 }, { n: 'the jail 🚔 (outside it!)', x: 150, z: -172 },
-  { n: 'the Water City bridge 🌉', x: 250, z: 180 }, { n: 'the Water City 🌊', x: 420, z: 180 },
-  { n: 'the country-2 bridge end 🌉', x: 614, z: 128 }, { n: 'the other country 🏜️', x: 700, z: 0 },
-  { n: 'the forest 🌲', x: -220, z: 0 },
+const SCHOOL_GOTO = [ // all on the training ground — no city traffic out here
+  { n: 'the start line 🏁', x: TRAIN_CX - 72, z: TRAIN_CZ }, { n: 'the finish line 🏁', x: TRAIN_CX + 72, z: TRAIN_CZ },
+  { n: 'the slalom end 🚧', x: TRAIN_CX + 60, z: TRAIN_CZ }, { n: 'the roundabout 🔄', x: TRAIN_CX - 58, z: TRAIN_CZ },
+  { n: 'the parking bays 🅿️', x: TRAIN_CX + 68, z: TRAIN_CZ - 24 }, { n: 'the reversing cones 🔙', x: TRAIN_CX - 20, z: TRAIN_CZ - 24 },
+  { n: 'the far cone gate 🚧', x: TRAIN_CX + 35, z: TRAIN_CZ - 4 },
 ];
 const SCHOOL_PARKS = [
-  { n: 'the middle of town', x: 0, z: 0 }, { n: 'the gas station', x: 60, z: 64 },
-  { n: 'the airport road', x: 150, z: 30 }, { n: 'the beach path', x: 60, z: 215 },
-  { n: 'the Water City centre', x: 420, z: 180 }, { n: 'home driveway 🏠', x: -46, z: 18 },
+  { n: 'parking bay 1 🅿️', x: TRAIN_CX + 59, z: TRAIN_CZ - 24 }, { n: 'parking bay 2 🅿️', x: TRAIN_CX + 65, z: TRAIN_CZ - 24 },
+  { n: 'parking bay 3 🅿️', x: TRAIN_CX + 71, z: TRAIN_CZ - 24 }, { n: 'parking bay 4 🅿️', x: TRAIN_CX + 77, z: TRAIN_CZ - 24 },
+  { n: 'the start line 🏁', x: TRAIN_CX - 72, z: TRAIN_CZ },
 ];
+const SCHOOL_SLALOM = [[-40, 0], [-15, -4], [10, 0], [35, -4], [60, 0]].map(([dx, dz]) => ({ x: TRAIN_CX + dx, z: TRAIN_CZ + dz }));
 function buildSchoolLessons() {
   const L = [];
-  const types = ['drive', 'speed', 'stop', 'reverse', 'turnL', 'turnR', 'horn', 'engine', 'camera', 'exitcar', 'entercar', 'walk', 'sprint', 'goto', 'park', 'punch'];
+  const types = ['drive', 'speed', 'stop', 'reverse', 'turnL', 'turnR', 'horn', 'engine', 'camera', 'exitcar', 'entercar', 'walk', 'sprint', 'goto', 'park', 'punch', 'slalom', 'roundabout', 'handbrake'];
   for (let i = 0; L.length < 1000; i++) {
     const type = types[i % types.length], sub = Math.floor(i / types.length);
     if (type === 'drive') { const a = 20 + ((sub * 37) % 160); L.push({ type, amount: a, title: 'Driving forward', desc: `Press and HOLD W to drive forward ${a} metres. Ease off gently near the end — smooth driving!` }); }
@@ -4794,7 +4833,10 @@ function buildSchoolLessons() {
     else if (type === 'sprint') { const a = 15 + ((sub * 13) % 80); L.push({ type, amount: a, title: 'Sprinting', desc: `On foot (E to get out), hold SHIFT to sprint ${a} metres — much faster than walking. Great for escaping officers!` }); }
     else if (type === 'goto') { const s = SCHOOL_GOTO[(sub * 3 + i) % SCHOOL_GOTO.length]; L.push({ type, x: s.x, z: s.z, title: 'Driving there', desc: `Drive to ${s.n}. Follow the mini-map (top right) — the red arrow is you. Take it steady!` }); }
     else if (type === 'park') { const s = SCHOOL_PARKS[(sub * 2 + i) % SCHOOL_PARKS.length]; L.push({ type, x: s.x, z: s.z, title: 'Parking up', desc: `Drive to ${s.n} and park up: stop within a few metres of the spot and stay stopped for a second.` }); }
-    else L.push({ type, title: 'Punching', desc: 'Get OUT of the car (E), walk up to a pedestrian or a car, face it, and press F to punch it. (Punching police officers kills them — lesson not included!)' });
+    else if (type === 'punch') L.push({ type, title: 'Punching', desc: 'Get OUT of the car (E), walk up to a traffic cone or a car, face it, and press F to punch it. (In the city this is how you dent cars — and punch out police officers!)' });
+    else if (type === 'slalom') L.push({ type, title: 'Slalom cones', desc: 'Weave through the slalom cones down the middle lane: pass each cone gate in order (A/D gently!) and reach the far end. Slow and smooth wins.' });
+    else if (type === 'roundabout') { const a = [180, 360, 540][sub % 3]; L.push({ type, amount: a, title: 'Roundabout', desc: `Drive onto the roundabout ring at the west end and go around it for ${a}° of turning. Signal-free, just keep it smooth!` }); }
+    else L.push({ type, title: 'Handbrake stop', desc: 'Get over 20 km/h, then tap/hold SPACE (handbrake) to come to a quick controlled stop — like a real emergency brake. Don\'t overdo it or you\'ll spin!' });
   }
   return L;
 }
@@ -4813,7 +4855,7 @@ function startLesson(idx) {
   const { p, h } = schoolFocus();
   lessonState = {
     accum: 0, lastX: p.x, lastZ: p.z, prevH: h, prevEngine: currentCar.engineOn, prevCam: camMode,
-    wasFast: false, stopT: 0, phase: L.type === 'entercar' ? (driving ? 0 : 1) : (driving ? 1 : 0), doneT: 0, lastProg: '',
+    wasFast: false, stopT: 0, gate: 0, phase: L.type === 'entercar' ? (driving ? 0 : 1) : (driving ? 1 : 0), doneT: 0, lastProg: '',
   };
   $('schoolTitle').textContent = `🎓 Lesson ${lessonIdx + 1}/1000 — ${L.title}`;
   $('schoolDesc').textContent = L.desc;
@@ -4823,8 +4865,7 @@ function startLesson(idx) {
 }
 function advanceLesson() {
   if (lessonIdx + 1 >= 1000) {
-    schoolMode = false;
-    $('schoolCard').classList.add('hidden');
+    exitSchoolTeleport();
     try { localStorage.setItem('realistic3dSchoolIdx', '0'); } catch (e) {}
     showMsg('🎓📜 You passed ALL 1,000 driving lessons — expert driver! Free drive unlocked (it always was).', 5000);
     hornSound();
@@ -4905,12 +4946,49 @@ function updateSchool(dt) {
       done = S.stopT > 1; break;
     }
     case 'punch':
-      prog = '👊 Get out (E), walk up to someone/a car, press F';
+      prog = '👊 Get out (E), walk up to a cone or car, press F';
       done = ev === 'punch'; break;
+    case 'slalom': {
+      const g = SCHOOL_SLALOM[Math.min(S.gate, SCHOOL_SLALOM.length - 1)];
+      if (S.gate < SCHOOL_SLALOM.length && Math.hypot(p.x - g.x, p.z - g.z) < 6) S.gate++;
+      prog = `🚧 Cone gate ${Math.min(S.gate, SCHOOL_SLALOM.length)} / ${SCHOOL_SLALOM.length} — weave through them in order!`;
+      done = S.gate >= SCHOOL_SLALOM.length; break;
+    }
+    case 'roundabout': {
+      const dDeg = Math.abs(wrapPi(h - S.prevH)) * 180 / Math.PI;
+      if (driving && kmh > 3) S.accum += dDeg;
+      prog = `🔄 ${Math.min(Math.round(S.accum), L.amount)}° / ${L.amount}° around`;
+      done = S.accum >= L.amount; break;
+    }
+    case 'handbrake':
+      if (driving && kmh > 12 && keys['Space']) S.stopT += dt; else if (kmh < 8) S.stopT = 0;
+      prog = S.stopT > 0.15 ? '🛑 Handbrake on — feel her slow!' : '🚨 Speed up past 20 km/h, then hold SPACE (handbrake)';
+      done = S.stopT > 0.6; break;
   }
   if (prog !== S.lastProg) { S.lastProg = prog; $('schoolProg').textContent = prog; }
   S.lastX = p.x; S.lastZ = p.z; S.prevH = h; S.prevEngine = currentCar.engineOn; S.prevCam = camMode;
   if (done) completeLesson();
+}
+function enterSchoolTeleport() { // 🎓 into the training ground: your car on the start line, no traffic anywhere
+  playerCar.group.position.set(TRAIN_CX - 75, 0, TRAIN_CZ);
+  playerCar.heading = Math.PI / 2; playerCar.group.rotation.y = Math.PI / 2;
+  playerCar.group.rotation.x = 0; playerCar.group.rotation.z = 0;
+  playerCar.vel.set(0, 0, 0); playerCar.engineOn = true;
+  playerCar.fuel = Math.max(playerCar.fuel || 0, 80);
+  currentCar = playerCar; driving = true; playerPerson.group.visible = false;
+  camMode = 0; camYaw = Math.PI / 2; camYawOff = 0; camPitch = 0.32;
+  clearPoliceChase(false);
+}
+function exitSchoolTeleport() { // back home to the driveway, free driving
+  schoolMode = false;
+  $('schoolCard').classList.add('hidden');
+  playerCar.group.position.set(HOME_SPAWN.x, 0, HOME_SPAWN.z);
+  playerCar.heading = HOME_SPAWN.heading; playerCar.group.rotation.y = HOME_SPAWN.heading;
+  playerCar.group.rotation.x = 0; playerCar.group.rotation.z = 0;
+  playerCar.vel.set(0, 0, 0); playerCar.engineOn = true;
+  currentCar = playerCar; driving = true; playerPerson.group.visible = false;
+  camMode = 0; camYaw = HOME_SPAWN.heading; camYawOff = 0; camPitch = 0.32;
+  clearPoliceChase(false);
 }
 $('schoolBtn').addEventListener('click', () => {
   started = true;
@@ -4921,6 +4999,7 @@ $('schoolBtn').addEventListener('click', () => {
   canvas.focus();
   schoolMode = true;
   $('schoolCard').classList.remove('hidden');
+  enterSchoolTeleport();
   let saved = 0;
   try { saved = parseInt(localStorage.getItem('realistic3dSchoolIdx') || '0', 10) || 0; } catch (e) {}
   startLesson(clamp(saved, 0, 999));
@@ -4928,8 +5007,7 @@ $('schoolBtn').addEventListener('click', () => {
 });
 $('schoolSkip').addEventListener('click', () => { if (schoolMode) advanceLesson(); });
 $('schoolExit').addEventListener('click', () => {
-  schoolMode = false;
-  $('schoolCard').classList.add('hidden');
+  exitSchoolTeleport();
   showMsg('🚗 School dismissed — free driving! (Reopen Driving School anytime from the start screen after a reload.)', 2600);
   canvas.focus();
 });
