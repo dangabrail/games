@@ -3649,8 +3649,113 @@ function driveTowTruckToward(truck, target, dt, maxSpeed, slowAtEnd = true, excl
   towCollide(truck);
   return dist;
 }
+/* A* pathfinding across the grass between houses (no more going all the way around the blocks!):
+   every house footprint, tree/pole and deep water is an obstacle; the shortest clear path wins. */
+function towBlockedAt(x, z, inf) {
+  for (const b of houseBounds) {
+    if (b.destroyed) continue;
+    if (x > b.minX - inf && x < b.maxX + inf && z > b.minZ - inf && z < b.maxZ + inf) return true;
+  }
+  for (const c of circleColliders) {
+    if (c.disabled) continue;
+    if (Math.hypot(x - c.x, z - c.z) < c.r + inf * 0.8) return true;
+  }
+  return waterDepth(x, z) > 1.4; // shallows are passable (costly), deep water is not — bridges/platform are dry
+}
+function towSegmentClear(a, b) {
+  const len = Math.hypot(b.x - a.x, b.z - a.z), steps = Math.max(1, Math.ceil(len / 2));
+  for (let i = 1; i < steps; i++) {
+    const t = i / steps;
+    if (towBlockedAt(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t, 2.0)) return false;
+  }
+  return true;
+}
+function towGridRoute(from, to) {
+  const CS = 4, PAD = 40;
+  let x0 = Math.max(-336, Math.floor((Math.min(from.x, to.x) - PAD) / CS) * CS);
+  let x1 = Math.min(1016, Math.ceil((Math.max(from.x, to.x) + PAD) / CS) * CS);
+  let z0 = Math.max(-336, Math.floor((Math.min(from.z, to.z) - PAD) / CS) * CS);
+  let z1 = Math.min(336, Math.ceil((Math.max(from.z, to.z) + PAD) / CS) * CS);
+  const nx = Math.round((x1 - x0) / CS) + 1, nz = Math.round((z1 - z0) / CS) + 1;
+  if (nx * nz > 120000) return null;
+  const si = clamp(Math.round((from.x - x0) / CS), 0, nx - 1), sj = clamp(Math.round((from.z - z0) / CS), 0, nz - 1);
+  const gi = clamp(Math.round((to.x - x0) / CS), 0, nx - 1), gj = clamp(Math.round((to.z - z0) / CS), 0, nz - 1);
+  const N = nx * nz, idx = (i, j) => j * nx + i;
+  const blocked = new Uint8Array(N), wcost = new Float32Array(N);
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+    const x = x0 + i * CS, z = z0 + j * CS;
+    blocked[idx(i, j)] = towBlockedAt(x, z, 2.4) ? 1 : 0;
+    const wd = waterDepth(x, z);
+    wcost[idx(i, j)] = wd > 0.05 ? 1 + wd * 2.5 : 1; // prefer dry land, wade only if needed
+  }
+  blocked[idx(si, sj)] = 0; blocked[idx(gi, gj)] = 0; // start/goal always usable
+  const dist = new Float64Array(N).fill(Infinity), came = new Int32Array(N).fill(-1), closed = new Uint8Array(N);
+  const H = (i, j) => Math.hypot(i - gi, j - gj);
+  const heapI = [], heapJ = [], heapF = [];
+  const hpush = (i, j, f) => {
+    heapI.push(i); heapJ.push(j); heapF.push(f);
+    let c = heapI.length - 1;
+    while (c > 0) { const p = (c - 1) >> 1; if (heapF[p] <= heapF[c]) break; [heapF[p], heapF[c]] = [heapF[c], heapF[p]]; [heapI[p], heapI[c]] = [heapI[c], heapI[p]]; [heapJ[p], heapJ[c]] = [heapJ[c], heapJ[p]]; c = p; }
+  };
+  const hpop = () => {
+    const ti = heapI[0], tj = heapJ[0];
+    const li = heapI.pop(), lj = heapJ.pop(), lf = heapF.pop();
+    if (heapI.length) {
+      heapI[0] = li; heapJ[0] = lj; heapF[0] = lf;
+      let c = 0;
+      for (;;) {
+        let l = 2 * c + 1, r = l + 1, m = c;
+        if (l < heapF.length && heapF[l] < heapF[m]) m = l;
+        if (r < heapF.length && heapF[r] < heapF[m]) m = r;
+        if (m === c) break;
+        [heapF[m], heapF[c]] = [heapF[c], heapF[m]]; [heapI[m], heapI[c]] = [heapI[c], heapI[m]]; [heapJ[m], heapJ[c]] = [heapJ[c], heapJ[m]];
+        c = m;
+      }
+    }
+    return [ti, tj];
+  };
+  const start = idx(si, sj), goal = idx(gi, gj);
+  dist[start] = 0; hpush(si, sj, H(si, sj));
+  const DIRS = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, 1.414], [1, -1, 1.414], [-1, 1, 1.414], [-1, -1, 1.414]];
+  let found = false;
+  while (heapI.length) {
+    const [i, j] = hpop(), cur = idx(i, j);
+    if (closed[cur]) continue;
+    closed[cur] = 1;
+    if (cur === goal) { found = true; break; }
+    for (const [di, dj, dc] of DIRS) {
+      const ii = i + di, jj = j + dj;
+      if (ii < 0 || jj < 0 || ii >= nx || jj >= nz) continue;
+      const ni = idx(ii, jj);
+      if (blocked[ni] || closed[ni]) continue;
+      if (di !== 0 && dj !== 0 && (blocked[idx(i + di, j)] || blocked[idx(i, j + dj)])) continue; // no cutting corners through houses
+      const nd = dist[cur] + dc * wcost[ni];
+      if (nd < dist[ni]) { dist[ni] = nd; came[ni] = cur; hpush(ii, jj, nd + H(ii, jj)); }
+    }
+  }
+  if (!found) return null;
+  const cells = [];
+  for (let c = goal; c !== -1; c = came[c]) {
+    cells.push({ x: x0 + (c % nx) * CS, z: z0 + Math.floor(c / nx) * CS });
+    if (c === start) break;
+  }
+  cells.reverse();
+  const pts = [{ x: from.x, z: from.z }, ...cells, { x: to.x, z: to.z }];
+  // smooth: skip ahead wherever a straight line is clear (cuts across the grass between houses)
+  const smooth = [pts[0]];
+  let ci = 0;
+  while (ci < pts.length - 1) {
+    let nj = pts.length - 1;
+    while (nj > ci + 1 && !towSegmentClear(pts[ci], pts[nj])) nj--;
+    smooth.push(pts[nj]);
+    ci = nj;
+  }
+  return smooth.slice(1);
+}
 function towRoute(from, to) {
-  const ox = regionOx(from.x);
+  const planned = towGridRoute(from, to);
+  if (planned && planned.length) return planned; // direct smart route between the houses
+  const ox = regionOx(from.x); // fallback: the old road route
   const isWater = ox === WATER_CX;
   const xLines = isWater ? [-90, -30, 30, 90].map(r => ox + r) : ox ? [-60, 0, 60].map(r => ox + r) : ROADS;
   const zLines = isWater ? [-90, -30, 30, 90].map(r => WATER_CZ + r) : ox ? [-60, 0, 60] : ROADS;
