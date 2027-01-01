@@ -151,6 +151,8 @@ const clouds = [];
 
 function onRoad(x, z) {
   if (onBridge2(x, z, 8)) return true; // bridge to country 2
+  { const [al, pe, L] = bridge2Frame(x, z); if (al > L - 5 && al < L + 42 && Math.abs(pe) < 8) return true; } // paved landing road into country 2
+  if (x > 500 && x < 552 && Math.abs(z - (WATER_CZ + 4)) < 8) return true; // deck connector road to the country-2 bridge
   if (x > 200 && x < 304 && Math.abs(z - WATER_CZ) < ROAD_W / 2 + 1) return true; // bridge approach road + causeway
   const ox = regionOx(x);
   if (ox === WATER_CX) {
@@ -162,6 +164,8 @@ function onRoad(x, z) {
 }
 function onSidewalk(x, z) {
   if (onBridge2(x, z, 10.5)) return true;
+  { const [al, pe, L] = bridge2Frame(x, z); if (al > L - 5 && al < L + 42 && Math.abs(pe) < 10.5) return true; }
+  if (x > 500 && x < 552 && Math.abs(z - (WATER_CZ + 4)) < 10.5) return true;
   if (x > 200 && x < 304 && Math.abs(z - WATER_CZ) < ROAD_W / 2 + 3.2) return true;
   const ox = regionOx(x);
   if (ox === WATER_CX) {
@@ -1160,8 +1164,7 @@ const waterLots = [];
   const CX = WATER_CX, CZ = WATER_CZ, H = WATER_HALF;
   const pontMat = new THREE.MeshStandardMaterial({ color: 0x2b4a5a, roughness: 0.6, metalness: 0.5 });
   // main deck: a giant floating slab with its top at driving height (y=0)
-  const deck = new THREE.Mesh(new THREE.BoxGeometry(H * 2 + 8, 2.2, H * 2 + 8),
-    new THREE.MeshStandardMaterial({ map: dirtTex, color: 0x8fa8a4, roughness: 0.95 }));
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(H * 2 + 8, 2.2, H * 2 + 8), M.concrete); // paved city deck, not mud
   deck.position.set(CX, -1.12, CZ); deck.receiveShadow = true; scene.add(deck);
   // glowing aqua edge trim so the platform reads from the air/sea
   const trimMat = new THREE.MeshStandardMaterial({ color: 0x2ea8b8, emissive: 0x1a7a8a, emissiveIntensity: 0.7 });
@@ -1355,8 +1358,7 @@ const waterLots = [];
   }
   // bridge causeway from the mainland east shore straight to the platform (mind the rails!)
   {
-    const deckB = new THREE.Mesh(new THREE.BoxGeometry(54, 2.2, 14),
-      new THREE.MeshStandardMaterial({ map: dirtTex, color: 0x8fa8a4, roughness: 0.95 }));
+    const deckB = new THREE.Mesh(new THREE.BoxGeometry(54, 2.2, 14), M.asphalt); // proper asphalt causeway deck
     deckB.position.set(272, -1.12, CZ); deckB.receiveShadow = true; scene.add(deckB);
     const roadB = new THREE.Mesh(new THREE.PlaneGeometry(54, 13), M.asphalt);
     roadB.rotation.x = -Math.PI / 2; roadB.position.set(272, 0.03, CZ); roadB.receiveShadow = true; scene.add(roadB);
@@ -1376,11 +1378,16 @@ const waterLots = [];
     const { ax, az, bx, bz } = BRIDGE2;
     const dx = bx - ax, dz = bz - az, L = Math.hypot(dx, dz), ux = dx / L, uz = dz / L;
     const mx = (ax + bx) / 2, mz = (az + bz) / 2, yaw = Math.atan2(-dz, dx);
-    const deck2 = new THREE.Mesh(new THREE.BoxGeometry(L + 14, 2.2, 13),
-      new THREE.MeshStandardMaterial({ map: dirtTex, color: 0x8fa8a4, roughness: 0.95 }));
+    const deck2 = new THREE.Mesh(new THREE.BoxGeometry(L + 14, 2.2, 13), M.asphalt); // proper asphalt bridge deck at normal road speed
     deck2.position.set(mx, -1.12, mz); deck2.rotation.y = yaw; deck2.receiveShadow = true; scene.add(deck2);
-    const road2 = new THREE.Mesh(new THREE.PlaneGeometry(L + 14, 12), M.asphalt);
-    road2.rotation.x = -Math.PI / 2; road2.rotation.z = yaw; road2.position.set(mx, 0.03, mz); road2.receiveShadow = true; scene.add(road2);
+    { // paved connector from the deck's east road onto the bridge (no mud gap)
+      const conn = new THREE.Mesh(new THREE.PlaneGeometry(46, 12), M.asphalt);
+      conn.rotation.x = -Math.PI / 2; conn.position.set(CX + H - 26, 0.035, CZ + 4); conn.receiveShadow = true; scene.add(conn);
+    }
+    { // paved landing road from the bridge end into country 2's road grid (no mud gap)
+      const extC = box(46, 0.12, 12, M.asphalt, bx + ux * 21, 0.02, bz + uz * 21, false);
+      extC.rotation.y = yaw; scene.add(extC);
+    }
     for (const s of [-1, 1]) {
       const railC = new THREE.Vector3(mx - uz * s * 6.4, 0.85, mz + ux * s * 6.4);
       const rail = box(L + 14, 0.5, 0.4, pontMat, railC.x, railC.y, railC.z, false);
