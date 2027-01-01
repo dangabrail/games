@@ -1048,14 +1048,18 @@ function spawnPoliceReinforcements(n) {
     const d = Math.hypot(ix - tp.x, iz - tp.z);
     if (d >= 42 && d <= 95) cands.push({ x: ix, z: iz, d });
   }
-  cands.sort((a, b) => Math.abs(a.d - 68) - Math.abs(b.d - 68));
+  // reinforcements come from BEHIND you (the way you came from), never from in front
+  const pHeading = driving ? currentCar.heading : playerPerson.group.rotation.y;
+  const behindX = -Math.sin(pHeading), behindZ = -Math.cos(pHeading);
+  const behindScore = c => (c.x - tp.x) * behindX + (c.z - tp.z) * behindZ;
+  cands.sort((a, b) => (behindScore(b) - behindScore(a)) || (Math.abs(a.d - 68) - Math.abs(b.d - 68)));
   const spots = [];
   for (const c of cands) {
     if (spots.length >= n) break;
     if (spots.every(s => Math.hypot(s.x - c.x, s.z - c.z) > 14)) spots.push(c);
   }
-  while (spots.length < n) { // near the map edge: fall back to a ring around you
-    const a = rand(0, Math.PI * 2), r = rand(52, 85);
+  while (spots.length < n) { // near the map edge: fall back to a ring BEHIND you
+    const a = Math.atan2(behindX, behindZ) + rand(-1.1, 1.1), r = rand(52, 85);
     spots.push({ x: clamp(tp.x + Math.sin(a) * r, ox ? ox - 115 : -238, ox ? ox + 115 : 238), z: clamp(tp.z + Math.cos(a) * r, ox ? oz - 115 : -238, ox ? oz + 115 : 238) });
   }
   let made = 0;
@@ -1072,14 +1076,34 @@ function spawnPoliceReinforcements(n) {
   }
   return made;
 }
+function limitPoliceChaseToFive() { // only ever FIVE police cars on you at once: the five nearest chasers keep coming
+  const tp = driving ? currentCar.group.position : playerPerson.group.position;
+  const chasers = policeCars.filter(c => c.chasing && !c.exploded && !c._sunk && !(driving && c === currentCar));
+  chasers.sort((a, b) => Math.hypot(a.group.position.x - tp.x, a.group.position.z - tp.z) - Math.hypot(b.group.position.x - tp.x, b.group.position.z - tp.z));
+  for (let i = 5; i < chasers.length; i++) chasers[i].chasing = false;
+}
 function triggerPoliceChase() {
   const wasWanted = wanted > 0;
   wanted = 1; escapeT = 0;
-  for (const c of policeCars) if (!(driving && c === currentCar) && !c.exploded && !c._sunk) c.chasing = true; // wrecks (and sunken cruisers) stay put
-  const made = spawnPoliceReinforcements(wasWanted ? 1 : 3); // hit a cop and more of them come (but not an army)
+  const before = policeCars.length;
+  const made = spawnPoliceReinforcements(wasWanted ? 1 : 3); // fresh hits bring cruisers in from BEHIND you
+  const spawned = policeCars.slice(before);
+  const tp = driving ? currentCar.group.position : playerPerson.group.position;
+  if (!wasWanted) {
+    // start of a chase: exactly five cars on you — 3 fresh ones thundering in from behind + the 2 nearest existing cruisers
+    for (const c of policeCars) c.chasing = false;
+    const existing = policeCars.filter(c => !spawned.includes(c) && !c.exploded && !c._sunk && !(driving && c === currentCar));
+    existing.sort((a, b) => Math.hypot(a.group.position.x - tp.x, a.group.position.z - tp.z) - Math.hypot(b.group.position.x - tp.x, b.group.position.z - tp.z));
+    for (let i = 0; i < Math.min(2, existing.length); i++) existing[i].chasing = true;
+    for (const c of spawned) c.chasing = true;
+  } else {
+    for (const c of spawned) c.chasing = true;
+    limitPoliceChaseToFive(); // hitting another cop swaps the crew, but never more than five after you
+  }
+  limitPoliceChaseToFive();
   showMsg(wasWanted
-    ? (made ? '🚓 MORE police are coming for you!' : '🚓 The police are still after you!')
-    : '🚓 You hit a police car — more police cars are coming! Outrun them!', 3000);
+    ? (made ? '🚓 MORE police are coming for you (from behind)!' : '🚓 The police are still after you!')
+    : '🚓 You hit a police car — five police cars are coming from behind you! Outrun them!', 3000);
   noiseBurst(0.4, 0.2, 1600); // siren-ish chirp
 }
 function clearPoliceChase(lost) {
@@ -2395,6 +2419,17 @@ function updateDriving(dt) {
       noiseBurst(0.15, 0.15, 700);
     }
   }
+  // officers on foot: running one over KILLS him (any way you hit an officer, he dies)
+  for (const off of officers) {
+    if (off.dead || off.state === 'inCar') continue;
+    const dx = pos.x - off.group.position.x, dz = pos.z - off.group.position.z;
+    if (dx * dx + dz * dz < 3.4) {
+      killOfficer(off);
+      car.vel.multiplyScalar(0.75);
+      thump(0.4); noiseBurst(0.15, 0.2, 800); shake = Math.max(shake, 0.3);
+      showMsg('💀 You ran over a police officer — he dies! His cruiser is yours to steal (E)!', 2200);
+    }
+  }
 
   // smoke / dust effects
   const speedAbs = car.vel.length();
@@ -2534,6 +2569,7 @@ function updateFoot(dt) {
     wanted = 1;
     for (const c of policeCars) if (!c.exploded && !c._sunk && !(driving && currentCar === c)) c.chasing = true;
     spawnPoliceReinforcements(2); // escaping brings more of them
+    limitPoliceChaseToFive(); // still only five cars actually after you
   }
   // nearest pick-up-able prop (garbage can / cone / hydrant) for J
   nearPickable = null;
@@ -2832,19 +2868,19 @@ function updateTraffic(dt, t) {
     const focus = driving ? currentCar.group.position : playerPerson.group.position;
     let nearest = 1e9;
     for (const c of policeCars) {
-      if ((driving && c === currentCar) || c._sunk) continue; // sunken cruisers don't count — you can escape them by drowning them!
+      if ((driving && c === currentCar) || c._sunk || !c.chasing) continue; // only actual chasers block your escape (sunken ones never count)
       nearest = Math.min(nearest, Math.hypot(c.group.position.x - focus.x, c.group.position.z - focus.z));
     }
-    escapeT = nearest > 55 ? escapeT + dt : 0;
+    escapeT = nearest > 75 ? escapeT + dt : 0; // harder to shake them: stay 75m clear for a full 8 seconds
     // red catch-risk gauge: how close the nearest chasing cruiser is to getting you
     let nearestChase = 1e9;
     for (const c of policeCars) {
       if (!c.chasing || (driving && c === currentCar)) continue;
       nearestChase = Math.min(nearestChase, Math.hypot(c.group.position.x - focus.x, c.group.position.z - focus.z));
     }
-    catchRisk = nearestChase >= 1e9 ? 0 : clamp((62 - nearestChase) / 62, 0, 1);
-    if (nearestChase > 55) catchRisk = Math.min(catchRisk, 0.12 * clamp(1 - escapeT / 6, 0, 1)); // pulling away: gauge drains as you escape
-    if (escapeT > 6) clearPoliceChase(true);
+    catchRisk = nearestChase >= 1e9 ? 0 : clamp((82 - nearestChase) / 82, 0, 1);
+    if (nearestChase > 75) catchRisk = Math.min(catchRisk, 0.12 * clamp(1 - escapeT / 8, 0, 1)); // pulling away: gauge drains as you escape
+    if (escapeT > 8) clearPoliceChase(true);
     else for (const c of policeCars) if (c.chasing) updatePoliceChase(c, dt, t);
   } else catchRisk = 0;
   for (const car of trafficCars) {
@@ -2924,6 +2960,10 @@ function breakJailWindow() {
   noiseBurst(0.3, 0.4, 3000); thump(0.4);
   showMsg('💥 Bars blown/broken — climb out and RUN! (south)', 2800);
 }
+function killOfficer(off) { // any way an officer dies: punch, bullet, bomb, thrown prop, or being run over
+  if (!off || off.dead) return;
+  off.dead = true; off.state = 'dead'; off._notice = 0;
+}
 function sendToJail() {
   if (jailWindow && jailWindow.broken) {
     jailWindow.broken = false; jailWindow.hp = 4; jailWindow.escaped = false;
@@ -2957,7 +2997,7 @@ function updateOfficers(dt) {
         const d = Math.hypot(pp.x - car.group.position.x, pp.z - car.group.position.z);
         // dumb officers: they only notice you when you're really close, and even then they take a moment to react
         off._notice = d < 4.5 ? (off._notice || 0) + dt : 0;
-        if (off._notice > 0.6) {
+        if (off._notice > 0.35) {
           off.state = 'chase';
           const rightO = new THREE.Vector3(Math.cos(car.heading), 0, -Math.sin(car.heading));
           gp.copy(car.group.position).addScaledVector(rightO, -2.3); gp.y = 0; clampToCountry(gp); pushOutOfJail(gp, 0.8);
@@ -2973,9 +3013,9 @@ function updateOfficers(dt) {
       if (ppInJail) { off.state = 'return'; continue; } // they can't follow you into jail — back to the car OUTSIDE
       const dx = pp.x - gp.x, dz = pp.z - gp.z;
       const dist = Math.hypot(dx, dz);
-      if (dist > 13 || (driving && dist > 9)) { off.state = 'return'; continue; } // dumb: give up quickly
+      if (dist > 22 || (driving && dist > 16)) { off.state = 'return'; continue; } // stickier now: they keep coming much longer
       if (dist > 0.7) {
-        gp.x += dx / dist * 4.1 * dt; gp.z += dz / dist * 4.1 * dt; // dumb/slow: barely faster than a walk, no match for a sprint
+        gp.x += dx / dist * 5.3 * dt; gp.z += dz / dist * 5.3 * dt; // faster than a walk (you must sprint at 8.2 or drive to shake them)
         off.group.rotation.y = Math.atan2(dx, dz);
         off.walkPhase += dt * 11;
       }
@@ -2984,7 +3024,7 @@ function updateOfficers(dt) {
       clampToCountry(gp);
       if (ppInJail) pushOutOfJail(gp, 0.8);
       if (!driving && dist < 1.25 && !ppInJail) {
-        arrestT = Math.min(1, arrestT + dt * 0.65);
+        arrestT = Math.min(1, arrestT + dt * 0.9);
         nearOfficer = true;
         off.armL.rotation.x = -1.25; off.armR.rotation.x = -1.25; // reaching to grab you
       }
@@ -2999,7 +3039,7 @@ function updateOfficers(dt) {
         if (wanted > 0 && !(driving && currentCar === off.car) && !ppInJail) car.chasing = true;
         continue;
       }
-      gp.x += dx / dist * 3.6 * dt; gp.z += dz / dist * 3.6 * dt;
+      gp.x += dx / dist * 4.4 * dt; gp.z += dz / dist * 4.4 * dt;
       off.group.rotation.y = Math.atan2(dx, dz);
       off.walkPhase += dt * 9;
       collideHouses(gp, { x: 0, dz: 0 }, 0.35, [{ dx: 0, dz: 0 }]);
@@ -3206,6 +3246,9 @@ function explodeBombAt(p) {
   for (const ped of pedestrians) {
     if (ped.knocked <= 0 && Math.hypot(ped.group.position.x - p.x, ped.group.position.z - p.z) < 6) ped.knocked = 2.5;
   }
+  for (const off of officers) { // caught in a bomb blast: officers DIE (not just knocked down)
+    if (!off.dead && off.state !== 'inCar' && Math.hypot(off.group.position.x - p.x, off.group.position.z - p.z) < 6) killOfficer(off);
+  }
   // bomb inside the jail / at the barred window: blow the bars out and escape (it must not kill you — the cell is tiny!)
   let jailEscapeBlast = false;
   if (jailWindow && !jailWindow.broken && p.x > 137 && p.x < 163 && p.z > -194 && p.z < -176) {
@@ -3331,7 +3374,7 @@ function bulletHitAt(bp, fromCar) {
     if (off.state === 'inCar' || off.dead) continue;
     const gp = off.group.position;
     if (Math.hypot(gp.x - bp.x, gp.z - bp.z) < 0.9 && bp.y < gp.y + 2.2) {
-      off.dead = true; off.state = 'dead'; off._notice = 0; sparks(bp.clone(), 10); // shot officer DIES and stays down
+      killOfficer(off); sparks(bp.clone(), 10); // shot officer DIES and stays down
       showMsg('💀 Police officer down!', 1600);
       return true;
     }
@@ -3522,6 +3565,18 @@ function updatePickables(dt) {
             break;
           }
         }
+        if (!pk.hitDone) {
+          for (const off of officers) { // a thrown prop kills an officer too
+            if (off.dead || off.state === 'inCar') continue;
+            if (Math.hypot(off.group.position.x - pk.obj.position.x, off.group.position.z - pk.obj.position.z) < 1.0 && pk.obj.position.y < 2.2) {
+              killOfficer(off);
+              pk.hitDone = true; pk.vel.multiplyScalar(0.3);
+              thump(0.4); noiseBurst(0.15, 0.3, 800);
+              showMsg(`💀 You killed a police officer with a ${pk.kind}!`, 2200);
+              break;
+            }
+          }
+        }
       }
       if (!pk.hitDone) {
         for (const v of allVehicles) {
@@ -3564,7 +3619,7 @@ function doPunch() {
     if (off.state === 'inCar' || off.dead) continue;
     const dx = off.group.position.x - gp.x, dz = off.group.position.z - gp.z;
     if (Math.hypot(dx, dz) < 2.1 && dx * fwdX + dz * fwdZ > 0.2) {
-      off.dead = true; off.state = 'dead'; off._notice = 0;
+      killOfficer(off);
       thump(0.5); noiseBurst(0.15, 0.3, 900); shake = Math.max(shake, 0.25);
       showMsg('💀 You punched the police officer — he dies! Press E to steal his cruiser!', 2000);
       return;
