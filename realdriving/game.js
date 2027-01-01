@@ -127,6 +127,8 @@ function waterDepth(x, z) {
   // how deep the water is here (0 on land, up to 2.4m out at sea, deepening past every shoreline)
   if (Math.abs(x - WATER_CX) < WATER_HALF + 2 && Math.abs(z - WATER_CZ) < WATER_HALF + 2) return 0; // Water City deck is dry
   if (Math.abs(x - TRAIN_CX) < 94 && z > -339 && z < -249) return 0; // Driving School training deck is dry
+  if (x > COUNTRY2_OX + 84 && x < COUNTRY2_OX + 216 && z > -34 && z < 34) return 0; // country-2 airport grounds (runway/apron) are solid — planes land ON them, never fall through
+  if (x > 158 && x < 182 && z > -64 && z < 64) return 0; // home runway is solid too
   if (x > 244 && x < 304 && z > WATER_CZ - 8 && z < WATER_CZ + 8) return 0; // bridge causeway to the Water City is dry
   if (onBridge2(x, z, 8)) return 0; // Water City -> country-2 bridge is dry
   if (x < 380) {
@@ -3011,11 +3013,20 @@ function updateFlight(dt) {
     if (onGround && !car._takeoff) {
       car._takeoff = true; car._landing = false; car._nav = true; // autopilot does all the work: fly to the other island
       car._dest = car._inCountry2
-        ? { x: 170, z: 110, heading: Math.PI, label: 'the home island' }
-        : { x: COUNTRY2_OX + 40, z: 0, heading: Math.PI / 2, label: 'the other country' };
+        ? { x: 170, z: 110, heading: Math.PI, label: 'the home island', touch: { x: 170, z: 0 } }
+        : { x: COUNTRY2_OX + 40, z: 0, heading: Math.PI / 2, label: 'the other country', touch: { x: COUNTRY2_OX + 140, z: 0 } };
       showMsg('✈️ Taking off — autopilot will fly you to ' + car._dest.label + '! (SPACE to land, A/D to take over)', 2400);
     }
-    else if (!onGround && car._takeoff) { car._takeoff = false; car._landing = true; showMsg('✈️ Landing... (autopilot flies the approach)', 1600); }
+    else if (!onGround && !car._landing) {
+      car._takeoff = false; car._landing = true;
+      if (!car._dest) { // manual takeoff? autopilot still flies the landing approach for you
+        car._nav = true;
+        car._dest = car._inCountry2
+          ? { x: 170, z: 110, heading: Math.PI, label: 'the home island', touch: { x: 170, z: 0 } }
+          : { x: COUNTRY2_OX + 40, z: 0, heading: Math.PI / 2, label: 'the other country', touch: { x: COUNTRY2_OX + 140, z: 0 } };
+      }
+      showMsg('✈️ Landing... (autopilot flies the approach)', 1600);
+    }
     else if (!onGround && car._landing) { car._landing = false; car._nav = true; showMsg('✈️ Going around — climbing (autopilot resuming)', 1600); }
   }
   car._spacePrev = spaceDown;
@@ -3062,6 +3073,12 @@ function updateFlight(dt) {
     targetVy = speed > 27 ? holdVy : Math.min(holdVy, -3);
   }
   if (car._landing && !onGround) targetVy = pos.y < 7 ? -1.8 : (car._nav && (car._navDist || 0) > 150 ? -2.4 : -4.5); // gentle flare near the ground, shallow descent when still far out
+  if (car._landing && !onGround && car._nav && car._dest && car._dest.touch && pos.y >= 7) {
+    // 🎯 glidepath: descend at the rate that puts you on the touchdown point, not through the runway
+    const fx2 = Math.sin(car._dest.heading), fz2 = Math.cos(car._dest.heading);
+    const along = Math.max(40, (car._dest.touch.x - pos.x) * fx2 + (car._dest.touch.z - pos.z) * fz2);
+    targetVy = clamp(-pos.y * speed / along * 0.95, -5.5, -1.2);
+  }
   car.vy = lerp(car.vy || 0, targetVy, 1 - Math.exp(-2 * dt));
   const fwd = new THREE.Vector3(Math.sin(car.heading), 0, Math.cos(car.heading));
   pos.addScaledVector(fwd, speed * dt);
