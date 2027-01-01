@@ -1185,15 +1185,103 @@ const waterLots = [];
       d2.rotation.x = -Math.PI / 2; d2.position.set(CX + p, 0.06, CZ + r); scene.add(d2);
     }
   }
-  // houses on blocks, just like home (enterable, with interiors)
+  // houses on blocks, just like home (enterable, with interiors) — except the park block and the apartment-tower lots
+  const TOWER_SPOTS = [
+    { x: CX + 48, z: CZ - 72, h: 22 }, { x: CX + 72, z: CZ - 72, h: 16 }, { x: CX - 72, z: CZ + 48, h: 19 },
+  ];
   for (const bx of [-60, 0, 60]) for (const bz of [-60, 0, 60]) {
     const lots = [
       { x: CX + bx - 12, z: CZ + bz - 12, face: Math.PI }, { x: CX + bx + 12, z: CZ + bz - 12, face: Math.PI },
       { x: CX + bx - 12, z: CZ + bz + 12, face: 0 }, { x: CX + bx + 12, z: CZ + bz + 12, face: 0 },
     ];
     for (const lot of lots) {
+      if (bx === -60 && bz === -60) continue; // park block (below)
+      if (TOWER_SPOTS.some(t => t.x === lot.x && t.z === lot.z)) continue; // apartment towers (below)
       const h = makeHouse(lot.x, lot.z, lot.face, pick(WATER_PALETTES));
       waterLots.push(h); houseLots.push(h);
+    }
+  }
+  // 🌳 PARK district: grassy hills, a pond, paths and benches where houses would be
+  {
+    const px = CX - 60, pz = CZ - 60;
+    const grassDisc = new THREE.Mesh(new THREE.PlaneGeometry(48, 48), M.grass);
+    grassDisc.rotation.x = -Math.PI / 2; grassDisc.position.set(px, 0.045, pz); grassDisc.receiveShadow = true; scene.add(grassDisc);
+    for (const rot of [0, Math.PI / 2]) {
+      const path = new THREE.Mesh(new THREE.PlaneGeometry(48, 4), M.concrete);
+      path.rotation.x = -Math.PI / 2; path.rotation.z = rot; path.position.set(px, 0.06, pz); path.receiveShadow = true; scene.add(path);
+    }
+    const hillMat = new THREE.MeshStandardMaterial({ map: dirtTex, color: 0x5d8a3e, roughness: 1 });
+    for (const [hx, hz, hr, hs] of [[px, pz - 4, 15, 0.32], [px - 16, pz + 12, 9, 0.3], [px + 15, pz + 14, 8, 0.36]]) {
+      const hill = new THREE.Mesh(new THREE.SphereGeometry(hr, 16, 10), hillMat);
+      hill.scale.y = hs; hill.position.set(hx, 0, hz); hill.castShadow = true; hill.receiveShadow = true; scene.add(hill);
+      circleColliders.push({ x: hx, z: hz, r: hr * 0.72, name: 'a park hill' });
+    }
+    const pond = new THREE.Mesh(new THREE.CylinderGeometry(6, 6, 0.16, 20),
+      new THREE.MeshStandardMaterial({ color: 0x2e8ab8, roughness: 0.15, metalness: 0.15 }));
+    pond.position.set(px + 19, 0.09, pz + 17); scene.add(pond);
+    for (const [tx, tz] of [[px - 20, pz - 18], [px + 8, pz - 20], [px - 12, pz + 4], [px + 20, pz - 6], [px - 22, pz + 16], [px + 6, pz + 20]]) makeTree(tx, tz, Math.random() < 0.2);
+    for (const [bx2, bz2, ry] of [[px + 12, pz + 17, 0.6], [px + 24, pz + 12, -0.8], [px - 8, pz - 12, 2.4]]) {
+      const bench = box(2.4, 0.18, 0.7, M.concrete, bx2, 0.5, bz2, false);
+      bench.rotation.y = ry; scene.add(bench);
+    }
+  }
+  // ⛲ FOUNTAIN plaza in the middle block
+  {
+    const fx = CX, fz = CZ;
+    const basin = new THREE.Mesh(new THREE.CylinderGeometry(5.5, 6, 0.8, 20), M.concrete);
+    basin.position.set(fx, 0.4, fz); basin.castShadow = true; basin.receiveShadow = true; scene.add(basin);
+    const fwater = new THREE.Mesh(new THREE.CylinderGeometry(4.8, 4.8, 0.18, 20),
+      new THREE.MeshStandardMaterial({ color: 0x3aa8c8, roughness: 0.1, metalness: 0.2 }));
+    fwater.position.set(fx, 0.82, fz); scene.add(fwater);
+    const spout = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.45, 2.2, 10), M.concrete);
+    spout.position.set(fx, 1.6, fz); spout.castShadow = true; scene.add(spout);
+    const orb = new THREE.Mesh(new THREE.SphereGeometry(0.55, 12, 10),
+      new THREE.MeshStandardMaterial({ color: 0x9fe0f5, emissive: 0x5ab8d8, emissiveIntensity: 0.8 }));
+    orb.position.set(fx, 2.9, fz); scene.add(orb);
+    circleColliders.push({ x: fx, z: fz, r: 6.2, name: 'the fountain' });
+  }
+  // 🏢 APARTMENT TOWERS: taller city buildings with lit windows, like a real downtown
+  {
+    const towerTex = canvasTexture(128, (cg, s) => {
+      cg.fillStyle = '#8494a2'; cg.fillRect(0, 0, s, s);
+      for (let r = 0; r < 8; r++) for (let c = 0; c < 6; c++) {
+        cg.fillStyle = Math.random() < 0.35 ? '#ffd97a' : (Math.random() < 0.5 ? '#2e3d4a' : '#5a7a8a');
+        cg.fillRect(8 + c * 20, 8 + r * 15, 13, 9);
+      }
+    });
+    for (const t of TOWER_SPOTS) {
+      const tint = pick([0xffffff, 0xd8c8b0, 0xb8c8d8]);
+      const tMat = new THREE.MeshStandardMaterial({ map: towerTex, color: tint, roughness: 0.85 });
+      const tw = 11;
+      const tower = box(tw, t.h, tw, tMat, t.x, t.h / 2, t.z);
+      scene.add(tower);
+      scene.add(box(tw + 0.7, 0.7, tw + 0.7, M.darkMetal, t.x, t.h + 0.35, t.z, false)); // roof slab
+      const tank = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.4, 2.4, 10), M.darkMetal);
+      tank.position.set(t.x + 2.5, t.h + 1.8, t.z - 2.5); tank.castShadow = true; scene.add(tank);
+      scene.add(box(2.2, 3.1, 0.25, M.darkMetal, t.x, 1.55, t.z + tw / 2 + 0.05, false)); // entrance door
+      houseBounds.push({ minX: t.x - tw / 2, maxX: t.x + tw / 2, minZ: t.z - tw / 2, maxZ: t.z + tw / 2 });
+      houseColliders.push({ minX: t.x - tw / 2 - 0.3, maxX: t.x + tw / 2 + 0.3, minZ: t.z + tw / 2 - 0.3, maxZ: t.z + tw / 2 + 0.3, name: 'an apartment tower' });
+      houseColliders.push({ minX: t.x - tw / 2 - 0.3, maxX: t.x + tw / 2 + 0.3, minZ: t.z - tw / 2 - 0.3, maxZ: t.z - tw / 2 + 0.3, name: 'an apartment tower' });
+      houseColliders.push({ minX: t.x - tw / 2 - 0.3, maxX: t.x - tw / 2 + 0.3, minZ: t.z - tw / 2, maxZ: t.z + tw / 2, name: 'an apartment tower' });
+      houseColliders.push({ minX: t.x + tw / 2 - 0.3, maxX: t.x + tw / 2 + 0.3, minZ: t.z - tw / 2, maxZ: t.z + tw / 2, name: 'an apartment tower' });
+    }
+  }
+  // 🏖️ BEACH strip along the south edge of the deck: sand, umbrellas and deck chairs over the ocean
+  {
+    const sandStrip = new THREE.Mesh(new THREE.PlaneGeometry(H * 2, 18),
+      new THREE.MeshStandardMaterial({ map: dirtTex, color: 0xdcc28e, roughness: 1 }));
+    sandStrip.rotation.x = -Math.PI / 2; sandStrip.position.set(CX, 0.04, CZ + H - 9); sandStrip.receiveShadow = true; scene.add(sandStrip);
+    const umbCols = [0xe84a3a, 0x2ea8b8, 0xe8b820, 0x7a9e4f];
+    for (let i = 0; i < 4; i++) {
+      const ux = CX - 78 + i * 52, uz = CZ + H - 9 + rand(-3, 3);
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.3, 6), M.whitePaint);
+      pole.position.set(ux, 1.15, uz); scene.add(pole);
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(1.9, 0.7, 10),
+        new THREE.MeshStandardMaterial({ color: umbCols[i], roughness: 0.8 }));
+      cone.position.set(ux, 2.5, uz); cone.castShadow = true; scene.add(cone);
+      const chair = box(0.7, 0.25, 1.8, new THREE.MeshStandardMaterial({ color: umbCols[i], roughness: 0.8 }), ux + 1.6, 0.35, uz + 1.5, false);
+      chair.rotation.x = -0.35; scene.add(chair);
+      circleColliders.push({ x: ux, z: uz, r: 0.35, name: 'a beach umbrella' });
     }
   }
   // planter trees along the streets + lamps on every corner, like a land city
@@ -3888,8 +3976,8 @@ function toggleCar() {
     car.engineOn = false; // key out, engine off
     car.vel.set(0, 0, 0);
     driving = false;
-    camYaw = car.heading;
-    camYawOff = 0;
+    camYaw = car.heading; // on-foot camera sits right behind you, exactly like everywhere else in the world
+    camYawOff = 0; camPitch = 0.32;
     doorSound();
     showMsg('🚶 On foot — walk to any car and press E to drive it.', 2200);
   } else {
