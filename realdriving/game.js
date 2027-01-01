@@ -1179,6 +1179,7 @@ parkedCars.push(plane1);
   ocean.rotation.x = -Math.PI / 2; ocean.position.set(350, -0.7, 0); scene.add(ocean);
 }
 /* ---------- WATER CITY 🌊 a whole city floating on a platform in the ocean (exactly like land, but on water) ---------- */
+const apartmentTowers = []; // enterable towers with stairs/elevator/roof cannon (filled by the Water City builder)
 const WATER_PALETTES = [
   { wall: 0xe8f0ee, roof: 0x2e7a8a }, { wall: 0xd8ecec, roof: 0x3a8ab0 },
   { wall: 0xf0e9d8, roof: 0xa85f3c }, { wall: 0xe2e2e8, roof: 0x51606e },
@@ -1289,18 +1290,50 @@ const waterLots = [];
     for (const t of TOWER_SPOTS) {
       const tint = pick([0xffffff, 0xd8c8b0, 0xb8c8d8]);
       const tMat = new THREE.MeshStandardMaterial({ map: towerTex, color: tint, roughness: 0.85 });
-      const tw = 11;
-      const tower = box(tw, t.h, tw, tMat, t.x, t.h / 2, t.z);
-      scene.add(tower);
-      scene.add(box(tw + 0.7, 0.7, tw + 0.7, M.darkMetal, t.x, t.h + 0.35, t.z, false)); // roof slab
+      const tw = 11, hw = tw / 2, roofY = t.h + 0.7;
+      // hollow walls with a doorway gap on the south side — you can walk in!
+      scene.add(box(tw, t.h, 0.4, tMat, t.x, t.h / 2, t.z - hw + 0.2)); // north wall
+      scene.add(box(0.4, t.h, tw, tMat, t.x - hw + 0.2, t.h / 2, t.z)); // west wall
+      scene.add(box(0.4, t.h, tw, tMat, t.x + hw - 0.2, t.h / 2, t.z)); // east wall
+      scene.add(box(hw - 1.2, t.h, 0.4, tMat, t.x - (1.2 + (hw - 1.2) / 2), t.h / 2, t.z + hw - 0.2)); // south wall left of door
+      scene.add(box(hw - 1.2, t.h, 0.4, tMat, t.x + (1.2 + (hw - 1.2) / 2), t.h / 2, t.z + hw - 0.2)); // south wall right of door
+      scene.add(box(2.4, t.h - 3, 0.4, tMat, t.x, 3 + (t.h - 3) / 2, t.z + hw - 0.2)); // lintel over the door
+      // roof slab (with hatches open over the stair top and the elevator shaft)
+      scene.add(box(8.7, 0.7, tw + 0.7, M.darkMetal, t.x - 1.35, t.h + 0.35, t.z, false));
+      scene.add(box(2.7, 0.7, 8.7, M.darkMetal, t.x + hw - 1.35, t.h + 0.35, t.z + 1.35, false));
+      // low parapet around the roof edge (visual)
+      for (const [px2, pz2, pw, pd2] of [[t.x, t.z - hw + 0.3, tw, 0.35], [t.x - hw + 0.3, t.z, 0.35, tw], [t.x + hw - 0.3, t.z, 0.35, tw]])
+        scene.add(box(pw, 0.9, pd2, tMat, px2, roofY + 0.45, pz2, false));
       const tank = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.4, 2.4, 10), M.darkMetal);
-      tank.position.set(t.x + 2.5, t.h + 1.8, t.z - 2.5); tank.castShadow = true; scene.add(tank);
-      scene.add(box(2.2, 3.1, 0.25, M.darkMetal, t.x, 1.55, t.z + tw / 2 + 0.05, false)); // entrance door
-      houseBounds.push({ minX: t.x - tw / 2, maxX: t.x + tw / 2, minZ: t.z - tw / 2, maxZ: t.z + tw / 2 });
-      houseColliders.push({ minX: t.x - tw / 2 - 0.3, maxX: t.x + tw / 2 + 0.3, minZ: t.z + tw / 2 - 0.3, maxZ: t.z + tw / 2 + 0.3, name: 'an apartment tower' });
-      houseColliders.push({ minX: t.x - tw / 2 - 0.3, maxX: t.x + tw / 2 + 0.3, minZ: t.z - tw / 2 - 0.3, maxZ: t.z - tw / 2 + 0.3, name: 'an apartment tower' });
-      houseColliders.push({ minX: t.x - tw / 2 - 0.3, maxX: t.x - tw / 2 + 0.3, minZ: t.z - tw / 2, maxZ: t.z + tw / 2, name: 'an apartment tower' });
-      houseColliders.push({ minX: t.x + tw / 2 - 0.3, maxX: t.x + tw / 2 + 0.3, minZ: t.z - tw / 2, maxZ: t.z + tw / 2, name: 'an apartment tower' });
+      tank.position.set(t.x + 2.5, roofY + 1.2, t.z - 2.5); tank.castShadow = true; scene.add(tank);
+      // staircase up the east wall (solid steps ascending south->north)
+      const nSteps = 14;
+      for (let i = 0; i < nSteps; i++) {
+        const sh = roofY * (i + 1) / nSteps;
+        scene.add(box(2, sh, 0.85, M.concrete, t.x + hw - 1.3, sh / 2, t.z + 4.6 - i * (9.2 / nSteps), false));
+      }
+      // elevator shaft on the west wall: corner posts + a moving platform (press G inside to ride)
+      const shaftX = t.x - hw + 1.4;
+      for (const [sx2, sz2] of [[shaftX - 0.9, -2.1], [shaftX + 0.9, -2.1], [shaftX - 0.9, 2.1], [shaftX + 0.9, 2.1]])
+        scene.add(box(0.22, t.h, 0.22, M.darkMetal, sx2, t.h / 2, t.z + sz2, false));
+      const elevMesh = box(2.1, 0.25, 4.3, M.whitePaint, shaftX, -0.12, t.z, false);
+      scene.add(elevMesh);
+      // rooftop cannon 💣 (auto-aims at police cars below when you hold U up here)
+      const cannonGroup = new THREE.Group();
+      const cBase = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.3, 0.7, 12), M.darkMetal);
+      cBase.position.y = 0.35; cBase.castShadow = true; cannonGroup.add(cBase);
+      const barrel = box(0.45, 0.45, 3.4, M.darkMetal, 0, 1.05, 1.2, false);
+      barrel.rotation.x = 0.35; cannonGroup.add(barrel);
+      cannonGroup.position.set(t.x + 1.2, roofY, t.z - 0.8);
+      scene.add(cannonGroup);
+      apartmentTowers.push({ x: t.x, z: t.z, h: t.h, roofY, elevY: 0, elevToRoof: false, elevMesh, cannonGroup, cannonX: t.x + 1.2, cannonZ: t.z - 0.8 });
+      houseBounds.push({ minX: t.x - hw, maxX: t.x + hw, minZ: t.z - hw, maxZ: t.z + hw });
+      // south wall colliders leave the centre doorway OPEN
+      houseColliders.push({ minX: t.x - hw - 0.3, maxX: t.x - 1.2, minZ: t.z + hw - 0.3, maxZ: t.z + hw + 0.3, name: 'an apartment tower' });
+      houseColliders.push({ minX: t.x + 1.2, maxX: t.x + hw + 0.3, minZ: t.z + hw - 0.3, maxZ: t.z + hw + 0.3, name: 'an apartment tower' });
+      houseColliders.push({ minX: t.x - hw - 0.3, maxX: t.x + hw + 0.3, minZ: t.z - hw - 0.3, maxZ: t.z - hw + 0.3, name: 'an apartment tower' });
+      houseColliders.push({ minX: t.x - hw - 0.3, maxX: t.x - hw + 0.3, minZ: t.z - hw, maxZ: t.z + hw, name: 'an apartment tower' });
+      houseColliders.push({ minX: t.x + hw - 0.3, maxX: t.x + hw + 0.3, minZ: t.z - hw, maxZ: t.z + hw, name: 'an apartment tower' });
     }
   }
   // 🏖️ BEACH strip along the south edge of the deck: sand, umbrellas and deck chairs over the ocean
@@ -2487,6 +2520,19 @@ function registerCrash(car, hit, fwdSpeed, atPos) {
 }
 
 /* ---------- on foot ---------- */
+function towerAtPos(x, z) {
+  for (const t of apartmentTowers) if (Math.abs(x - t.x) < 5.5 && Math.abs(z - t.z) < 5.5) return t;
+  return null;
+}
+function inTowerShaft(t, x, z) { return Math.abs(x - (t.x - 4.1)) < 1.4 && Math.abs(z - t.z) < 2.4; }
+function towerSurfaceY(x, z) { // floor height inside an apartment tower (stairs ramp / elevator / roof terrace)
+  const t = towerAtPos(x, z);
+  if (!t) return null;
+  if (inTowerShaft(t, x, z)) return t.elevY;
+  if (x > t.x + 3.1) return clamp((t.z + 4.6 - z) / 9.2, 0, 1) * t.roofY; // staircase up the east wall
+  if (playerPerson.group.position.y > t.h - 1.5) return t.roofY; // already upstairs: the roof terrace
+  return 0;
+}
 function updateFoot(dt) {
   const person = playerPerson;
   const gp = person.group.position;
@@ -2508,12 +2554,22 @@ function updateFoot(dt) {
   }
   // arrow keys move your guy too (↑↓←→ above); drag the mouse to look around
 
-  // jump / gravity
+  // jump / gravity (floors inside apartment towers: stairs, elevator, roof terrace)
   if (keys['Space'] && grounded) { personVelY = 4.6; grounded = false; }
   personVelY -= 13 * dt;
   gp.y += personVelY * dt;
-  if (gp.y <= 0) { gp.y = 0; personVelY = 0; grounded = true; }
-  { const wdF = waterDepth(gp.x, gp.z); if (wdF > 0.05 && grounded) gp.y = -wdF * 0.62; } // wade/sink in the sea
+  for (const t of apartmentTowers) { // elevator rides toward its target while you stand in the shaft
+    if (inTowerShaft(t, gp.x, gp.z)) {
+      const target = t.elevToRoof ? t.roofY : 0;
+      t.elevY = clamp(t.elevY + Math.sign(target - t.elevY) * 3.2 * dt, 0, t.roofY);
+      if (Math.abs(target - t.elevY) < Math.abs(Math.sign(target - t.elevY) * 3.2 * dt)) t.elevY = target;
+    }
+    if (t.elevMesh) t.elevMesh.position.y = t.elevY - 0.12;
+  }
+  const surfY = towerSurfaceY(gp.x, gp.z);
+  const floorY = surfY === null ? 0 : surfY;
+  if (gp.y <= floorY) { gp.y = floorY; personVelY = 0; grounded = true; }
+  { const wdF = waterDepth(gp.x, gp.z); if (wdF > 0.05 && grounded && surfY === null) gp.y = -wdF * 0.62; } // wade/sink in the sea
 
   clampToCountry(gp);
   const hit = collideHouses(gp, { x: 0, z: 0 }, 0.35, [{ dx: 0, dz: 0 }]);
@@ -3257,7 +3313,7 @@ function explodeBombAt(p) {
   }
   // caught in your own blast (or standing next to someone else's) = YOU LOST
   const pp = driving ? currentCar.group.position : playerPerson.group.position;
-  const pd = Math.hypot(pp.x - p.x, pp.z - p.z);
+  const pd = Math.hypot(pp.x - p.x, pp.y - p.y, pp.z - p.z); // 3D distance: a blast far BELOW you (rooftop cannon!) can't hurt you
   if (!jailEscapeBlast && pd < 7 && gameOverTimer <= 0 && $('gameover').classList.contains('hidden')) {
     gameOverTimer = 0.7;
     gameOverReason = '💥 You were caught in the explosion!';
@@ -3401,6 +3457,65 @@ function updateMachineGun(dt) {
       if (bulletHitAt(b.obj.position, b.fromCar)) { dead = true; break; }
     }
     if (dead) { scene.remove(b.obj); bullets.splice(i, 1); }
+  }
+}
+
+/* ---------- rooftop cannon: hold U on a tower roof to lob explosive shells down at police cars ---------- */
+const cannonShells = [];
+let cannonCd = 0;
+const shellGeo = new THREE.SphereGeometry(0.3, 10, 8);
+const shellMat = new THREE.MeshStandardMaterial({ color: 0x2b2b30, emissive: 0xff6a1a, emissiveIntensity: 0.7, roughness: 0.5, metalness: 0.4 });
+function updateCannon(dt) {
+  cannonCd -= dt;
+  if (started && !driving && keys['KeyU'] && cannonCd <= 0) {
+    const gp = playerPerson.group.position;
+    const t = apartmentTowers.find(tt => gp.y > tt.h - 1.5 && Math.abs(gp.x - tt.x) < 6 && Math.abs(gp.z - tt.z) < 6);
+    if (t) {
+      cannonCd = 0.55;
+      let best = null, bd = 95;
+      for (const c of policeCars) {
+        if (c.exploded || c._sunk || (driving && c === currentCar)) continue;
+        const d = Math.hypot(c.group.position.x - gp.x, c.group.position.z - gp.z);
+        if (d < bd) { bd = d; best = c; }
+      }
+      const origin = new THREE.Vector3(t.cannonX, t.roofY + 1.4, t.cannonZ);
+      let targetPos;
+      if (best) { targetPos = best.group.position.clone(); targetPos.y = 1; }
+      else {
+        const ry = playerPerson.group.rotation.y;
+        targetPos = gp.clone(); targetPos.x += Math.sin(ry) * 38; targetPos.z += Math.cos(ry) * 38; targetPos.y = 0;
+      }
+      const dir = targetPos.clone().sub(origin);
+      const dist = dir.length(); dir.normalize();
+      if (t.cannonGroup) t.cannonGroup.rotation.y = Math.atan2(dir.x, dir.z);
+      const mesh = new THREE.Mesh(shellGeo, shellMat);
+      mesh.position.copy(origin);
+      scene.add(mesh);
+      const vel = dir.clone().multiplyScalar(58);
+      vel.y += dist * 0.1; // lob it so gravity drop lands on target
+      cannonShells.push({ obj: mesh, vel, life: 5, target: best });
+      noiseBurst(0.3, 0.5, 500); thump(0.7); shake = Math.max(shake, 0.35);
+      showMsg(best ? '💣 Cannon firing on the police car below!' : '💣 Cannon fired!', 1200);
+    }
+  }
+  for (let i = cannonShells.length - 1; i >= 0; i--) {
+    const s = cannonShells[i];
+    s.life -= dt;
+    s.vel.y -= 12 * dt;
+    s.obj.position.addScaledVector(s.vel, dt);
+    const p = s.obj.position;
+    let hit = false;
+    if (s.target && !s.target.exploded) {
+      const tp = s.target.group.position;
+      if (Math.hypot(p.x - tp.x, p.z - tp.z) < 3.4 && Math.abs(p.y - (tp.y + 1)) < 2.4) hit = true;
+    }
+    if (!hit && p.y <= -waterDepth(p.x, p.z) * 0.75 + 0.3) hit = true;
+    if (hit) {
+      const bp = p.clone();
+      explodeBombAt(bp); // full blast (player on the roof is safe: blast check is 3D now)
+      if (s.target && !s.target.exploded) { s.target.damage = clamp((s.target.damage || 0) + 65, 0, 100); sparks(bp.clone(), 26); }
+      scene.remove(s.obj); cannonShells.splice(i, 1);
+    } else if (s.life <= 0) { scene.remove(s.obj); cannonShells.splice(i, 1); }
   }
 }
 
@@ -4306,6 +4421,13 @@ function updatePrompt() {
     text = (jailWindow && jailWindow.broken)
       ? '🏃 The bars are out — climb out the window (south) and RUN!'
       : '🚔 You\'re in jail! Smash the barred window with F (4 hits) — or throw a bomb (B) at it 💣';
+  } else if (!driving && apartmentTowers.some(t => inTowerShaft(t, playerPerson.group.position.x, playerPerson.group.position.z))) {
+    const t = apartmentTowers.find(tt => inTowerShaft(tt, playerPerson.group.position.x, playerPerson.group.position.z));
+    text = `🛗 Elevator — press G to go ${t.elevToRoof ? 'DOWN' : 'UP'} (stairs are by the east wall)`;
+  } else if (!driving && (() => { const t = towerAtPos(playerPerson.group.position.x, playerPerson.group.position.z); return t && playerPerson.group.position.y > t.h - 1.5; })()) {
+    text = '🏢 On the roof! Hold U to fire the CANNON down at police cars below 💣';
+  } else if (!driving && towerAtPos(playerPerson.group.position.x, playerPerson.group.position.z)) {
+    text = '🏢 Inside the apartment tower — stairs by the east wall, elevator (G) on the west';
   } else if (insideHouse) {
     text = '🏠 You\'re inside — mind the furniture!';
   } else if (nearCar) {
@@ -4528,6 +4650,11 @@ window.addEventListener('keydown', e => {
   if (e.code === 'KeyQ') dropBomb(-1);
   if (e.code === 'KeyC') { camMode = (camMode + 1) % 4; if (camMode === 3) camFrontYaw = currentCar.heading; showMsg(['📷 Chase camera', '📷 Far camera', '📷 Hood camera', '📷 Front camera'][camMode], 1000); }
   if (e.code === 'KeyA' && driving) aDownAt = performance.now();
+  if (e.code === 'KeyG' && !driving) { // 🛗 elevator in an apartment tower: toggle up/down while standing in the shaft
+    const gp = playerPerson.group.position;
+    const t = apartmentTowers.find(tt => inTowerShaft(tt, gp.x, gp.z));
+    if (t) { t.elevToRoof = !t.elevToRoof; doorSound(); showMsg(t.elevToRoof ? '🛗 Elevator going up…' : '🛗 Elevator going down…', 1200); }
+  }
   if (e.code === 'KeyG' && !driving && nearDoor) {
     nearDoor.doorManual = !nearDoor.doorManual;
     doorSound();
@@ -4666,6 +4793,7 @@ function loop(now) {
     try { updateExplosions(dt); } catch (e) { if (!window.__boomErr) { window.__boomErr = 1; console.error('explosion update failed', e); } }
     try { updateBombs(dt); } catch (e) { if (!window.__bombErr) { window.__bombErr = 1; console.error('bomb update failed', e); } }
     try { updateMachineGun(dt); } catch (e) { if (!window.__gunErr) { window.__gunErr = 1; console.error('machine gun update failed', e); } }
+    try { updateCannon(dt); } catch (e) { if (!window.__cannonErr) { window.__cannonErr = 1; console.error('cannon update failed', e); } }
     try { updateEvacuation(dt); } catch (e) { if (!window.__evacErr) { window.__evacErr = 1; console.error('evacuation update failed', e); } }
     try { updatePickables(dt); } catch (e) { if (!window.__pickErr) { window.__pickErr = 1; console.error('pickable update failed', e); } }
     try { updateTow(dt); } catch (e) { if (!window.__towErr) { window.__towErr = 1; console.error('tow update failed', e); } }
