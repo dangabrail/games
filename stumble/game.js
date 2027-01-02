@@ -1364,6 +1364,27 @@ function renderCourseGrid() {
 
 let rouletteToken = 0;
 let rouletteTimers = [];
+let lastCourseIdx = -1;
+let courseBag = [];
+// Draw courses from a shuffled bag: all 16 courses appear once before any
+// repeats, and the first draw after a reshuffle never equals the previous pick.
+function drawCourse() {
+  if (!courseBag.length) {
+    courseBag = COURSES.map((_, i) => i);
+    for (let i = courseBag.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const t = courseBag[i]; courseBag[i] = courseBag[j]; courseBag[j] = t;
+    }
+    if (courseBag.length > 1 && courseBag[courseBag.length - 1] === lastCourseIdx) {
+      const t = courseBag[courseBag.length - 1];
+      courseBag[courseBag.length - 1] = courseBag[0];
+      courseBag[0] = t;
+    }
+  }
+  const pick = courseBag.pop();
+  lastCourseIdx = pick;
+  return pick;
+}
 function clearRoulette() { rouletteTimers.forEach(clearTimeout); rouletteTimers = []; }
 
 function showCourseSelect(round) {
@@ -1383,7 +1404,7 @@ function showCourseSelect(round) {
   const cards = Array.from(els.courseGrid.children);
   cards.forEach(c => c.classList.remove('roulette-hot', 'roulette-winner'));
   const n = COURSES.length;
-  const target = Math.floor(Math.random() * n);
+  const target = drawCourse(); // shuffled bag — never the same course twice in a row
   let cur = Math.floor(Math.random() * n);
   const delta = ((target - cur) % n + n) % n;
   const totalSteps = n * 2 + delta; // final landed step must be `target`
@@ -2009,7 +2030,7 @@ window.__stumbleReady = true;
 window.__stumbleDebug = () => ({
   state, roundIdx, raceTime: +raceTime.toFixed(1), finishCount, parts: participants.length, qual: ROUNDS[roundIdx].qual, ff: ffActive,
   me: me() ? { z: +me().group.position.z.toFixed(1), y: +me().group.position.y.toFixed(1), place: me().place, finished: me().finished, cp: me().cpIdx, diveT: +me().diveT.toFixed(2), grounded: me().grounded } : null,
-  course: course ? course.courseName : null,
+  course: course ? course.courseName : null, lastCourseIdx, bagLeft: courseBag.length,
   leader: participants.length ? (() => { const r = rankList(); return r[0] ? { name: r[0].name, z: +r[0].group.position.z.toFixed(1), place: r[0].place } : null; })() : null,
   finished: finishers.map(p => p.name),
   finishZ: course ? course.finishZ : null,
