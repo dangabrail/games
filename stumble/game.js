@@ -111,10 +111,35 @@ const scene = new THREE.Scene();
   scene.background = new THREE.CanvasTexture(cv);
 })();
 scene.fog = new THREE.Fog(0xa8dcff, 60, 175);
+
+// Per-course mood skies/lighting (day / sunset / night / storm)
+const SKY3 = (() => {
+  function make(stops) {
+    const cv = document.createElement('canvas'); cv.width = 4; cv.height = 256;
+    const g = cv.getContext('2d');
+    const gr = g.createLinearGradient(0, 0, 0, 256);
+    stops.forEach(([o, c]) => gr.addColorStop(o, c));
+    g.fillStyle = gr; g.fillRect(0, 0, 4, 256);
+    return new THREE.CanvasTexture(cv);
+  }
+  return {
+    day: scene.background,
+    sunset: make([[0, '#3b4a8a'], [0.4, '#c95f7a'], [0.72, '#ff9e5e'], [1, '#ffd9a0']]),
+    night: make([[0, '#060a24'], [0.5, '#14245a'], [0.8, '#2b3a75'], [1, '#46589e']]),
+    storm: make([[0, '#46536a'], [0.5, '#71859e'], [0.8, '#a8bccc'], [1, '#cfdde8']]),
+  };
+})();
+const MOODS = {
+  day:    { sky: 'day',    fog: 0xa8dcff, sun: 0xffffff, sunI: 1.6,  hemi: 0.95, hemiC: 0xcfe8ff },
+  sunset: { sky: 'sunset', fog: 0xffb27a, sun: 0xffb27a, sunI: 1.25, hemi: 0.65, hemiC: 0xffd2b0 },
+  night:  { sky: 'night',  fog: 0x33477e, sun: 0xa8bfff, sunI: 0.95, hemi: 0.45, hemiC: 0x8fa8e8 },
+  storm:  { sky: 'storm',  fog: 0x9db2c4, sun: 0xdfe8f2, sunI: 1.15, hemi: 0.7,  hemiC: 0xc4d4e4 },
+};
 const camera = new THREE.PerspectiveCamera(58, 1, 0.1, 400);
 camera.position.set(14, 10, 22);
 
-scene.add(new THREE.HemisphereLight(0xcfe8ff, 0x3a7d4f, 0.95));
+const hemiLight = new THREE.HemisphereLight(0xcfe8ff, 0x3a7d4f, 0.95);
+scene.add(hemiLight);
 const sun = new THREE.DirectionalLight(0xffffff, 1.6);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
@@ -145,6 +170,7 @@ const ballGeo = new THREE.SphereGeometry(1, 20, 14);
 const cylGeo = new THREE.CylinderGeometry(1, 1, 1, 14);
 
 const topMatCache = new Map();
+const waterTextures = [];
 function topMaterial(color, water = false) {
   const cacheKey = color + (water ? 'w' : '');
   if (topMatCache.has(cacheKey)) return topMatCache.get(cacheKey);
@@ -176,6 +202,7 @@ function topMaterial(color, water = false) {
   g.strokeStyle = 'rgba(0,0,0,0.12)'; g.lineWidth = 2; g.strokeRect(11, 11, 106, 106);
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
+  if (water) { tex.wrapS = tex.wrapT = THREE.RepeatWrapping; waterTextures.push(tex); }
   const m = new THREE.MeshStandardMaterial({ map: tex, roughness: water ? 0.25 : 0.62 });
   topMatCache.set(cacheKey, m);
   return m;
@@ -523,9 +550,9 @@ const me = () => players[0];
 /* ============================== Course building ============================== */
 // Format: 25 beans race -> top 15 qualify -> 5 race -> top 5 qualify -> final, 1 winner takes the crown.
 const ROUNDS = [
-  { name: 'ROUND 1 · COLOR DASH', qual: 15, limit: 150, palette: [0xff5d73, 0x2f9df4, 0xffd23f, 0x7bc82f, 0x9b4dff, 0xff8c42], seed: 1234 },
-  { name: 'ROUND 2 · BUMPER BAY', qual: 5, limit: 140, palette: [0x2ed3b7, 0xff6ec7, 0x3f6dff, 0xffb703, 0x7bc82f, 0xe8344b], seed: 987 },
-  { name: 'FINAL · CROWN CLIMB', qual: 1, limit: 120, palette: [0x9b4dff, 0xe8344b, 0xffb703, 0x2f9df4, 0xff6ec7, 0x22223a], seed: 555 },
+  { name: 'ROUND 1 · COLOR DASH', qual: 15, limit: 210, palette: [0xff5d73, 0x2f9df4, 0xffd23f, 0x7bc82f, 0x9b4dff, 0xff8c42], seed: 1234 },
+  { name: 'ROUND 2 · BUMPER BAY', qual: 5, limit: 190, palette: [0x2ed3b7, 0xff6ec7, 0x3f6dff, 0xffb703, 0x7bc82f, 0xe8344b], seed: 987 },
+  { name: 'FINAL · CROWN CLIMB', qual: 1, limit: 170, palette: [0x9b4dff, 0xe8344b, 0xffb703, 0x22223a], seed: 555 },
 ];
 const TOTAL_PLAYERS = 25;
 
@@ -534,22 +561,22 @@ const TOTAL_PLAYERS = 25;
 const COURSES = [
   { name: 'Sunny Dash',       emoji: '☀️', difficulty: 1, seed: 101, palette: [0xffd23f, 0xff8c42, 0xff5d73, 0x7bc82f], sections: ['stones', 'spinnerBridge', 'bumpers', 'stairs'] },
   { name: 'Bouncy Meadow',    emoji: '🌸', difficulty: 1, seed: 202, palette: [0x7bc82f, 0x3ddc5a, 0xffd23f, 0xff6ec7], sections: ['bumpers', 'stones', 'leap', 'spinnerBridge'] },
-  { name: 'Wobbly Beams',     emoji: '🎢', difficulty: 2, seed: 303, palette: [0x2f9df4, 0x9b4dff, 0xff6ec7, 0x2ed3b7], sections: ['beams', 'stones', 'stairs', 'bumpers'] },
+  { name: 'Wobbly Beams',     emoji: '🎢', difficulty: 2, seed: 303, mood: 'sunset', palette: [0x2f9df4, 0x9b4dff, 0xff6ec7, 0x2ed3b7], sections: ['beams', 'stones', 'stairs', 'bumpers'] },
   { name: 'Splash Slide',     emoji: '💦', difficulty: 2, seed: 404, palette: [0x2f9df4, 0x54c8ff, 0x2ed3b7, 0xffd23f], sections: ['waterslide', 'stones', 'waterslide', 'bumpers'] },
   { name: 'Fan Zone Frenzy',  emoji: '🌪️', difficulty: 2, seed: 505, palette: [0x9b4dff, 0x3f6dff, 0xff8c42, 0x7bc82f], sections: ['fans', 'spinnerBridge', 'moving', 'bumpers'] },
   { name: 'Hammer Time',      emoji: '🔨', difficulty: 3, seed: 606, palette: [0xff8c42, 0xe8344b, 0xffd23f, 0x22223a], sections: ['hammers', 'stones', 'spinnerBridge', 'leap'] },
   { name: 'Ferry Crossing',   emoji: '⛴️', difficulty: 3, seed: 707, palette: [0x2ed3b7, 0xffb703, 0x2f9df4, 0xff6ec7], sections: ['moving', 'beams', 'stairs', 'spinnerBridge'] },
-  { name: 'Aqua Rush',        emoji: '🌊', difficulty: 3, seed: 808, palette: [0x1f8fe0, 0x54c8ff, 0x2f9df4, 0x9b4dff], sections: ['waterslide', 'fans', 'waterslide', 'doubleSpin'] },
-  { name: 'Spin City',        emoji: '🌀', difficulty: 4, seed: 909, palette: [0xe8344b, 0xffd23f, 0x2f9df4, 0x22223a], sections: ['doubleSpin', 'bumpers', 'hammers', 'stones'] },
-  { name: 'Leap of Faith',    emoji: '🚀', difficulty: 4, seed: 111, palette: [0xffb703, 0xff5d73, 0x9b4dff, 0x7bc82f], sections: ['leap', 'moving', 'beams', 'doubleSpin'] },
-  { name: 'Tidal Wave Slide', emoji: '🏄', difficulty: 4, seed: 222, palette: [0x2f9df4, 0x2ed3b7, 0x54c8ff, 0xe8344b], sections: ['waterslide', 'bumpers', 'hammers', 'waterslide'] },
-  { name: 'Storm Speedway',   emoji: '⛈️', difficulty: 4, seed: 333, palette: [0x3f6dff, 0x22223a, 0xffd23f, 0xff6ec7], sections: ['fans', 'doubleSpin', 'leap', 'hammers'] },
-  { name: 'Nightmare Alley',  emoji: '💀', difficulty: 5, seed: 444, palette: [0x22223a, 0xe8344b, 0x9b4dff, 0xff8c42], sections: ['hammers', 'doubleSpin', 'beams', 'leap', 'bumpers'] },
-  { name: 'Tsunami Plunge',   emoji: '🌪️', difficulty: 5, seed: 555, palette: [0x1f8fe0, 0x9b4dff, 0xe8344b, 0x2ed3b7], sections: ['waterslide', 'doubleSpin', 'waterslide', 'hammers', 'leap'] },
-  { name: 'Crown Rush',       emoji: '👑', difficulty: 5, seed: 666, palette: [0xf4c542, 0xe8344b, 0x9b4dff, 0x2f9df4], sections: ['doubleSpin', 'hammers', 'fans', 'moving', 'leap'] },
-  { name: 'Hospital Dash',    emoji: '🏥', difficulty: 3, seed: 777, palette: [0xffffff, 0xe8344b, 0x2ed3b7, 0x54c8ff], sections: ['beams', 'stairs', 'spinnerBridge', 'bumpers'] },
+  { name: 'Aqua Rush',        emoji: '🌊', difficulty: 3, seed: 808, palette: [0x1f8fe0, 0x54c8ff, 0x2f9df4, 0x9b4dff], sections: ['waterslide', 'fans', 'waterslide', 'doubleSpin'], extra: ['leap'] },
+  { name: 'Spin City',        emoji: '🌀', difficulty: 4, seed: 909, mood: 'sunset', palette: [0xe8344b, 0xffd23f, 0x2f9df4, 0x22223a], sections: ['doubleSpin', 'bumpers', 'hammers', 'stones'], extra: ['fans', 'leap'] },
+  { name: 'Leap of Faith',    emoji: '🚀', difficulty: 4, seed: 111, mood: 'sunset', palette: [0xffb703, 0xff5d73, 0x9b4dff, 0x7bc82f], sections: ['leap', 'moving', 'beams', 'doubleSpin'], extra: ['hammers', 'bumpers'] },
+  { name: 'Tidal Wave Slide', emoji: '🏄', difficulty: 4, seed: 222, palette: [0x2f9df4, 0x2ed3b7, 0x54c8ff, 0xe8344b], sections: ['waterslide', 'bumpers', 'hammers', 'waterslide'], extra: ['waterslide', 'doubleSpin'] },
+  { name: 'Storm Speedway',   emoji: '⛈️', difficulty: 5, seed: 333, mood: 'storm', palette: [0x3f6dff, 0x22223a, 0xffd23f, 0xff6ec7], sections: ['fans', 'doubleSpin', 'leap', 'hammers'], extra: ['fans', 'gauntlet'] },
+  { name: 'Nightmare Alley',  emoji: '💀', difficulty: 7, seed: 444, mood: 'night', palette: [0x22223a, 0xe8344b, 0x9b4dff, 0xff8c42], sections: ['hammers', 'doubleSpin', 'beams', 'leap', 'bumpers'], extra: ['gauntlet', 'fans'] },
+  { name: 'Tsunami Plunge',   emoji: '🌪️', difficulty: 6, seed: 555, mood: 'storm', palette: [0x1f8fe0, 0x9b4dff, 0xe8344b, 0x2ed3b7], sections: ['waterslide', 'doubleSpin', 'waterslide', 'hammers', 'leap'], extra: ['bumpers', 'fans'] },
+  { name: 'Crown Rush',       emoji: '👑', difficulty: 7, seed: 666, mood: 'night', palette: [0xf4c542, 0xe8344b, 0x9b4dff, 0x2f9df4], sections: ['doubleSpin', 'hammers', 'fans', 'moving', 'leap'], extra: ['gauntlet', 'doubleSpin'] },
+  { name: 'Hospital Dash',    emoji: '🏥', difficulty: 3, seed: 777, palette: [0xffffff, 0xe8344b, 0x2ed3b7, 0x54c8ff], sections: ['beams', 'stairs', 'spinnerBridge', 'bumpers'], extra: ['fans'] },
 ];
-const SECTION_ICONS = { stones: '🪨', spinnerBridge: '🌀', bumpers: '🎳', moving: '⛴️', beams: '🌉', fans: '🌪️', hammers: '🔨', leap: '🚀', stairs: '🪜', doubleSpin: '🌀🌀', waterslide: '💦' };
+const SECTION_ICONS = { stones: '🪨', spinnerBridge: '🌀', bumpers: '🎳', moving: '⛴️', beams: '🌉', fans: '🌪️', hammers: '🔨', leap: '🚀', stairs: '🪜', doubleSpin: '🌀🌀', waterslide: '💦', gauntlet: '💀' };
 
 let course = null; // {group, plats, spinners, hammers, bumpers, fans, finishZ, checkpoints, startZ}
 let courseGroup = null;
@@ -558,9 +585,15 @@ function buildCourse(roundIdx, courseIdx = 0) {
   if (courseGroup) { scene.remove(courseGroup); }
   courseGroup = new THREE.Group(); scene.add(courseGroup);
   const C = COURSES[courseIdx] || COURSES[0];
-  const diffMult = 0.88 + C.difficulty * 0.09; // 0.97 (easy) .. 1.33 (extreme)
+  const diffMult = 0.88 + C.difficulty * 0.09; // 0.97 (easy) .. 1.51 (nightmare)
+  // Apply this course's mood: sky, fog and lighting
+  const mood = MOODS[C.mood || 'day'];
+  scene.background = SKY3[mood.sky];
+  if (scene.fog) scene.fog.color.setHex(mood.fog); // fog is null only during thumbnail capture
+  sun.color.setHex(mood.sun); sun.intensity = mood.sunI;
+  hemiLight.intensity = mood.hemi; hemiLight.color.setHex(mood.hemiC);
   const rand = mulberry(C.seed);
-  const plats = [], spinners = [], hammers = [], bumpers = [], fans = [], checkpoints = [], rolling = [];
+  const plats = [], spinners = [], hammers = [], bumpers = [], fans = [], checkpoints = [], rolling = [], balloons = [];
   const pal = i => C.palette[Math.abs(i) % C.palette.length];
   let colorI = 0;
 
@@ -719,7 +752,8 @@ function buildCourse(roundIdx, courseIdx = 0) {
     beams() {
       entry();
       const cz2 = zEdge - 8;
-      for (const bx of [-4.4, 0, 4.4]) plat(bx, cz2, 1.9, 16, 0);
+      const bw = C.difficulty >= 5 ? 1.35 : C.difficulty >= 3 ? 1.6 : 1.9; // harder courses = thinner beams
+      for (const bx of [-4.4, 0, 4.4]) plat(bx, cz2, bw, 16, 0);
       // low side rails on the middle beam segments make it fairer
       plat(0, zEdge - 18, 12.5, 4, 0); zEdge -= 20;
     },
@@ -761,6 +795,17 @@ function buildCourse(roundIdx, courseIdx = 0) {
       plat(0, zEdge - 5.2, 12, 3.4, 0, 0xf2f4f8);
       zEdge -= 6.9;
     },
+    gauntlet() {
+      // Extreme combo deck: spinner + rolling ball + hammer + bumpers all at once.
+      entry();
+      const cz2 = zEdge - 11;
+      plat(0, cz2, 13.5, 22, 0);
+      addSpinner(0, cz2 + 5, 0, 2.2);
+      addRollingBall(0, cz2 - 1, 0, 5, 1.5, 0.95);
+      addHammer(0, cz2 - 6.5, 0, rand() * 6);
+      addBumperBall(-5.6, cz2 - 9.5, 0); addBumperBall(5.6, cz2 + 9.5, 0);
+      zEdge -= 22;
+    },
     stairs() {
       entry();
       plat(0, zEdge - 1.8, 11, 3.6, 0.55);
@@ -775,7 +820,7 @@ function buildCourse(roundIdx, courseIdx = 0) {
     },
   };
 
-  for (const s of C.sections) { sections[s](); }
+  for (const s of C.sections.concat(C.extra || [])) { sections[s](); }
 
   // Finish runway + finish platform + arch
   plat(0, zEdge - 5, 14, 10, 0, 0xf2f4f8);
@@ -805,7 +850,30 @@ function buildCourse(roundIdx, courseIdx = 0) {
   plat(0, 12, 0.001, 0.001, -60); plats.pop();
   courseGroup.remove(courseGroup.children[courseGroup.children.length - 1]);
 
-  course = { plats, spinners, hammers, bumpers, fans, rolling, finishZ, checkpoints, startZ: 12, diffMult, courseName: C.name, courseIdx };
+  // Decorative balloon clusters bobbing at the start and finish
+  function addBalloonCluster(x, z, baseY) {
+    const gB = new THREE.Group();
+    const cols = [0xff5d73, 0xffd23f, 0x2f9df4, 0x7bc82f];
+    for (let i = 0; i < 3; i++) {
+      const b = new THREE.Mesh(ballGeo, mat(cols[(colorI + i) % cols.length], { rough: 0.35 }));
+      b.scale.set(0.85, 1.05, 0.85); b.position.set((i - 1) * 1.1, Math.abs(i - 1) * -0.3 + 0.6, 0); b.castShadow = true; gB.add(b);
+    }
+    const str = new THREE.Mesh(cylGeo, mat(0xffffff));
+    str.scale.set(0.035, 1.6, 0.035); str.position.y = -0.7; gB.add(str);
+    gB.position.set(x, baseY, z);
+    courseGroup.add(gB);
+    balloons.push({ mesh: gB, baseY, phase: rand() * 6 });
+  }
+  addBalloonCluster(-9.5, 13, 6.5); addBalloonCluster(9.5, 13, 7.2);
+  addBalloonCluster(-9.5, finishZ - 3, 7.5); addBalloonCluster(9.5, finishZ - 3, 6.8);
+  // Confetti cannons flanking the finish arch
+  for (const s of [-1, 1]) {
+    const cannon = new THREE.Mesh(cylGeo, mat(0xff8c42, { rough: 0.4 }));
+    cannon.scale.set(0.32, 1.5, 0.32); cannon.position.set(s * 8.4, 0.75, finishZ - 2);
+    cannon.rotation.z = s * -0.5; cannon.castShadow = true; courseGroup.add(cannon);
+  }
+
+  course = { plats, spinners, hammers, bumpers, fans, rolling, balloons, finishZ, checkpoints, startZ: 12, diffMult, courseName: C.name, courseIdx };
   return course;
 }
 
@@ -1574,6 +1642,11 @@ function applySkinToPlayer() {
 /* ============================== Per-frame updates ============================== */
 function updateCourse(dt) {
   const t = elapsed;
+  for (const tex of waterTextures) tex.offset.y = -(t * 0.55) % 1; // flowing water-slide surface
+  for (const b of (course.balloons || [])) {
+    b.mesh.position.y = b.baseY + Math.sin(t * 1.3 + b.phase) * 0.45;
+    b.mesh.rotation.y = Math.sin(t * 0.6 + b.phase) * 0.15;
+  }
   for (const p of course.plats) {
     if (!p.move) { p.dx = p.dz = 0; continue; }
     const m = p.move;
@@ -1669,7 +1742,8 @@ function animateBean(p, dt, movingSpeed) {
   p.inner.rotation.x += (targetTilt - p.inner.rotation.x) * Math.min(1, dt * 10);
   p.squash = Math.max(0, p.squash - dt * 1.4);
   const sq = 1 - p.squash;
-  p.inner.scale.set(1 + p.squash * 0.5, sq, 1 + p.squash * 0.5);
+  const stretch = p.grounded ? 1 : THREE.MathUtils.clamp(1 + p.vel.y * 0.007, 0.85, 1.18);
+  p.inner.scale.set(1 + p.squash * 0.5 + (1 - stretch) * 0.4, sq * stretch, 1 + p.squash * 0.5 + (1 - stretch) * 0.4);
   if (state === 'lobby' && p.emoteT <= 0) {
     p.inner.position.y = Math.abs(Math.sin(elapsed * 2.2 + p.idlePhase)) * 0.06;
     p.arms[0].rotation.x = Math.sin(elapsed * 2.2 + p.idlePhase) * 0.25;
