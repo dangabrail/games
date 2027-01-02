@@ -701,16 +701,24 @@ const CAR_TYPES = {
   limo:     { label: 'Stretch Limo', len: 9.5, wid: 2.0, h: 1.6, cabinH: 0.7, accel: 12, maxSpeed: 48, grip: 9 },
   supercar: { label: 'Hyperion GT', len: 4.6, wid: 2.0, h: 1.15, cabinH: 0.45, accel: 26, maxSpeed: 78, grip: 12.5, downforce: 0.09 },
 };
-// 🛒 494 generated shop cars (gen1..gen494): body styles cycle through the everyday shapes,
-// but speed, acceleration, grip and downforce climb steadily — each one a bit pricier & better than the last.
+// 🛒 494 generated shop cars (gen1..gen494): FIVE distinct body styles by price tier —
+// ❤️ hatchback · 🚙 SUV · 🛻 pickup · 🚐 van · 🏎️ supercar — each tier shaped & trimmed
+// differently, and inside every tier each car is a bit faster/pricier than the last.
+const GEN_STYLES = [
+  { id: 'hatch', name: 'Hatchback' }, { id: 'suv', name: 'SUV' }, { id: 'pickup', name: 'Pickup' },
+  { id: 'van', name: 'Van' }, { id: 'supercar', name: 'Supercar' },
+];
 {
-  const BASES = ['sedan', 'hatch', 'suv', 'pickup', 'van', 'taxi', 'offroad', 'buggy', 'rocket', 'monster', 'limo', 'supercar', 'police'];
   for (let i = 1; i <= 494; i++) {
-    const b = CAR_TYPES[BASES[(i - 1) % BASES.length]], t = i / 494;
+    const style = GEN_STYLES[Math.floor((i - 1) / 99)]; // 99 cars per style
+    const within = ((i - 1) % 99) / 98; // 0..1 progress inside the tier
+    const tier = Math.floor((i - 1) / 99);
+    const b = CAR_TYPES[style.id];
     CAR_TYPES['gen' + i] = {
-      label: 'Gen ' + i, len: b.len, wid: b.wid, h: b.h, cabinH: b.cabinH,
-      accel: 8 + t * 20, maxSpeed: 34 + t * 48, grip: 9 + t * 5,
-      downforce: t > 0.55 ? (t - 0.55) * 0.2 : 0,
+      label: 'Gen ' + i, style: style.id,
+      len: b.len + within * 0.5, wid: b.wid + within * 0.1, h: b.h, cabinH: b.cabinH,
+      accel: 9 + tier * 3 + within * 3.5, maxSpeed: 36 + tier * 7 + within * 8, grip: 9 + tier * 1.1 + within * 1.2,
+      downforce: style.id === 'supercar' ? 0.04 + within * 0.06 : 0,
       ...(b.offroadSpeed ? { offroadSpeed: b.offroadSpeed, offroadDrag: b.offroadDrag } : {}),
     };
   }
@@ -720,21 +728,22 @@ const CAR_COLORS = [0xb8bcc2, 0xe8e6df, 0x2e2e33, 0x8a1f1f, 0x1f4d8a, 0x3a6b4f, 
 function makeCarMesh(type, colorHex) {
   const spec = CAR_TYPES[type];
   const g = new THREE.Group();
-  const paint = (type === 'supercar' || type === 'rocket' || type === 'limo')
+  const effType = spec.style || type; // generated shop cars render as their tier's body style
+  const paint = (type === 'supercar' || type === 'rocket' || type === 'limo' || effType === 'supercar')
     ? new THREE.MeshPhysicalMaterial({ color: colorHex, roughness: 0.28, metalness: 0.65, clearcoat: 1, clearcoatRoughness: 0.12 }) // ✨ showroom clearcoat shine on the fancy cars
     : new THREE.MeshStandardMaterial({ color: colorHex, roughness: (type === 'monster' || type === 'buggy') ? 0.5 : 0.32, metalness: (type === 'monster' || type === 'buggy') ? 0.3 : 0.55 });
   const glass = new THREE.MeshStandardMaterial({ color: 0x18242f, roughness: 0.08, metalness: 0.7 });
   const trim = new THREE.MeshStandardMaterial({ color: 0x24262a, roughness: 0.7 });
   const L = spec.len, W = spec.wid;
-  const bodyY = (type === 'offroad' || type === 'monster' || type === 'buggy') ? 0.88 : 0.62; // lifted suspension on the big/off-road ones
+  const bodyY = (effType === 'offroad' || effType === 'monster' || effType === 'buggy' || effType === 'suv' || effType === 'pickup') ? 0.88 : 0.62; // lifted stance for SUV/pickup/trucks
   const body = box(W, 0.62, L, paint, 0, bodyY, 0); g.add(body);
   // sloped hood + rear deck (front = +Z)
   const hood = box(W * 0.94, 0.16, L * 0.3, paint, 0, bodyY + 0.36, L * 0.33); hood.rotation.x = 0.1; g.add(hood);
   const deck = box(W * 0.94, 0.16, L * 0.2, paint, 0, bodyY + 0.36, -L * 0.38); deck.rotation.x = -0.08; g.add(deck);
   // cabin
-  const cabinLen = type === 'van' ? L * 0.72 : L * 0.46;
-  const cabinZ = type === 'van' ? -L * 0.06 : -L * 0.05;
-  if (type === 'offroad') {
+  const cabinLen = (effType === 'van' ? L * 0.72 : effType === 'hatch' ? L * 0.52 : effType === 'supercar' ? L * 0.4 : L * 0.46);
+  const cabinZ = (effType === 'van' ? -L * 0.06 : -L * 0.05);
+  if (effType === 'offroad') {
     // open-top 4x4: windshield, seats and a roll cage instead of a glass cabin
     const shield = box(W * 0.82, spec.cabinH, 0.08, glass, 0, bodyY + 0.31 + spec.cabinH / 2, cabinZ + cabinLen / 2 - 0.12);
     shield.rotation.x = -0.22; g.add(shield);
@@ -758,7 +767,7 @@ function makeCarMesh(type, colorHex) {
     // pillars hint
     for (const sx of [-1, 1]) g.add(box(0.09, spec.cabinH, 0.14, paint, sx * W * 0.43, bodyY + 0.31 + spec.cabinH / 2, cabinZ + cabinLen / 2 - 0.1));
   }
-  if (type === 'pickup') {
+  if (effType === 'pickup') {
     // open bed: walls + dark floor behind cab
     const bedZ = -L * 0.28, bedLen = L * 0.42;
     g.add(box(W * 0.92, 0.1, bedLen, trim, 0, bodyY + 0.34, bedZ));
@@ -771,7 +780,7 @@ function makeCarMesh(type, colorHex) {
   g.add(box(W * 0.98, 0.3, 0.18, trim, 0, 0.42, L / 2 + 0.05));
   g.add(box(W * 0.98, 0.3, 0.18, trim, 0, 0.42, -L / 2 - 0.05));
   g.add(box(W * 0.55, 0.22, 0.06, trim, 0, bodyY + 0.18, L / 2 + 0.02));
-  const fancy = type === 'supercar' || type === 'rocket';
+  const fancy = type === 'supercar' || type === 'rocket' || effType === 'supercar';
   const headMat = new THREE.MeshStandardMaterial({ color: 0xf5eed2, emissive: 0xffedb8, emissiveIntensity: fancy ? 2.2 : 0.9 });
   const tailMat = new THREE.MeshStandardMaterial({ color: 0xa01818, emissive: 0xd02020, emissiveIntensity: fancy ? 1.8 : 0.7 });
   for (const sx of [-1, 1]) {
@@ -781,7 +790,7 @@ function makeCarMesh(type, colorHex) {
   }
   g.add(box(0.52, 0.26, 0.04, M.whitePaint, 0, 0.48, -L / 2 - 0.16, false)); // rear plate
   // wheels (front pair get steering pivots)
-  const wheelR = type === 'monster' ? 0.58 : type === 'offroad' ? 0.48 : (type === 'buggy' || type === 'suv' || type === 'pickup' || type === 'van' ? 0.4 : 0.34);
+  const wheelR = type === 'monster' ? 0.58 : type === 'offroad' ? 0.48 : (effType === 'suv' || effType === 'pickup' || type === 'buggy' || effType === 'van' ? 0.4 : 0.34);
   const tyreMat = new THREE.MeshStandardMaterial({ color: 0x1b1b1d, roughness: 0.95 });
   const hubMat = new THREE.MeshStandardMaterial({ color: 0xb9bcc0, roughness: 0.3, metalness: 0.8 });
   const mkWheel = (x, z, steered) => {
@@ -797,7 +806,7 @@ function makeCarMesh(type, colorHex) {
     mkWheel(-W / 2 + 0.05, L * 0.34, true), mkWheel(W / 2 - 0.05, L * 0.34, true),
     mkWheel(-W / 2 + 0.05, -L * 0.34, false), mkWheel(W / 2 - 0.05, -L * 0.34, false),
   ];
-  if (type === 'offroad') {
+  if (effType === 'offroad') {
     // bull bar up front
     for (const sx of [-1, 1]) g.add(box(0.14, 0.75, 0.14, trim, sx * W * 0.32, 0.62, L / 2 + 0.32, false));
     g.add(box(W * 0.8, 0.14, 0.14, trim, 0, 0.95, L / 2 + 0.32, false));
@@ -829,6 +838,22 @@ function makeCarMesh(type, colorHex) {
     lightBar.position.set(0, bodyY + 0.31 + spec.cabinH + 0.22, cabinZ);
     g.add(lightBar);
     lightBar.userData = { red, blue };
+  }
+  // 🎨 tier trim for the generated shop cars — each of the 5 styles looks its own way
+  if (effType === 'suv') {
+    for (const sx of [-1, 1]) g.add(box(0.12, 0.12, cabinLen * 0.8, trim, sx * W * 0.36, bodyY + 0.31 + spec.cabinH + 0.16, cabinZ, false)); // roof rails
+    g.add(box(W * 0.92, 0.3, 0.2, trim, 0, 0.5, -L / 2 - 0.12, false)); // chunky rear bumper step
+  } else if (effType === 'van') {
+    g.add(box(W * 0.8, 0.5, 0.08, glass, 0, bodyY + 0.35, cabinZ + cabinLen * 0.46, false)); // big windshield band
+    g.add(box(W + 0.04, 0.2, 0.25, trim, 0, 0.4, L / 2 + 0.08, false)); // flat front bumper
+  } else if (effType === 'hatch') {
+    g.add(box(W * 0.9, 0.28, 0.5, paint, 0, bodyY + 0.31 + spec.cabinH + 0.22, -L / 2 + 0.4, false)); // rear roof spoiler
+    const hatchGlass = box(W * 0.78, spec.cabinH * 0.85, 0.08, glass, 0, bodyY + 0.35, -L / 2 + 0.12, false);
+    hatchGlass.rotation.x = 0.45; g.add(hatchGlass); // sloped hatchback rear glass
+  } else if (effType === 'supercar' && type !== 'supercar') {
+    for (const sx of [-1, 1]) g.add(box(0.1, 0.32, 0.1, trim, sx * W * 0.3, bodyY + 0.52, -L / 2 + 0.35, false));
+    g.add(box(W * 0.95, 0.08, 0.5, trim, 0, bodyY + 0.92, -L / 2 + 0.35, false)); // rear wing
+    g.add(box(W + 0.04, 0.16, L * 0.92, trim, 0, 0.3, 0, false)); // side skirt
   }
   // 🛒 weird shop-car decorations
   if (type === 'rocket') {
@@ -1105,12 +1130,13 @@ const SHOP_CARS = [
     const price = 5250 + (i - 1) * 75 + Math.floor(((i - 1) * (i - 1)) / 8);
     const col = new THREE.Color().setHSL((i * 0.618) % 1, 0.72, 0.55).getHex();
     const nm = `${ADJ[Math.floor((i - 1) / 19)]} ${NOUN[(i - 1) % 19]}`;
+    const style = GEN_STYLES[Math.floor((i - 1) / 99)];
     CAR_TYPES['gen' + i].label = nm; // HUD/spawn messages show the car's real name, not "Gen N"
     SHOP_CARS.push({
       id: 'gen' + i,
       name: nm,
       price, color: col,
-      blurb: `Collector's edition #${i} of 494 — faster & pricier than the last`,
+      blurb: `${style.name} #${i} of 494 — faster & pricier than the last`,
     });
   }
 }
@@ -1141,7 +1167,7 @@ function applyCarSelection(id, fromLoad = false) {
 }
 if (selectedCarId !== 'sedan') applyCarSelection(selectedCarId, true); // your saved car greets you in the driveway
 function renderShop(force = false) {
-  $('shopMoney').textContent = `💰 $${money.toLocaleString()} — earn $50 for every school lesson you finish 🎓`;
+  $('shopMoney').textContent = `💰 $${money.toLocaleString()} — earn $10 for every school lesson you finish 🎓`;
   const shopBtn = $('shopBtn'); if (shopBtn) shopBtn.textContent = `🛒 Shop $${money.toLocaleString()}`;
   if (!force && $('shop').classList.contains('hidden')) return; // 500 rows: only rebuild the list when the shop is actually open
   const list = $('shopList'); list.innerHTML = '';
@@ -1149,7 +1175,9 @@ function renderShop(force = false) {
     const spec = CAR_TYPES[c.id];
     const row = document.createElement('div'); row.className = 'shopItem';
     const owned = ownedCars.includes(c.id), selected = selectedCarId === c.id;
-    row.innerHTML = `<b>${c.name}</b> — ${c.blurb}<br><small>Top speed ~${Math.round(spec.maxSpeed * 3.6)} km/h · ` +
+    const styleName = spec.style ? GEN_STYLES.find(s => s.id === spec.style).name : '';
+    const dot = `<span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:#${c.color.toString(16).padStart(6, '0')};border:1px solid #999;vertical-align:-1px;margin-right:4px"></span>`;
+    row.innerHTML = `<b>${dot}${c.name}</b> — ${c.blurb}<br><small>${styleName ? styleName + ' · ' : ''}Top speed ~${Math.round(spec.maxSpeed * 3.6)} km/h · ` +
       (owned ? (selected ? '✅ YOU\'RE DRIVING THIS' : '') : `$${c.price.toLocaleString()}`) + `</small>`;
     const btn = document.createElement('button');
     if (selected) { btn.textContent = '✅ Selected'; btn.disabled = true; }
@@ -1166,7 +1194,7 @@ $('startShopBtn')?.addEventListener('click', () => openShop());
 $('shopClose').addEventListener('click', () => { $('shop').classList.add('hidden'); if (started) canvas.focus(); });
 function earnLessonMoney() { // called on every completed lesson: 💰 $50 for EVERY lesson finished
   lessonsDoneTotal++;
-  money += 50;
+  money += 10;
   saveEconomy();
   renderShop();
   return true;
@@ -5182,7 +5210,7 @@ function completeLesson() {
   if (lessonState.doneT > 0) return;
   lessonState.doneT = 1.4;
   const paid = earnLessonMoney(); // 💰 $100 for every 5 lessons finished (saved forever)
-  showMsg(paid ? '✅ Lesson complete! 💰 +$50 — spend it in the 🛒 Shop!' : '✅ Lesson complete! Well done!', 1800);
+  showMsg(paid ? '✅ Lesson complete! 💰 +$10 — spend it in the 🛒 Shop!' : '✅ Lesson complete! Well done!', 1800);
   noiseBurst(0.2, 0.18, 1800); thump(0.3);
 }
 /* 🧭 ground GPS: a glowing BLUE line of dots on the floor from you to the lesson target + a pulsing target pin */
