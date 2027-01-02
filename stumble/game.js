@@ -94,7 +94,7 @@ function refreshCurrency() {
 }
 
 /* ============================== Three setup ============================== */
-const renderer = new THREE.WebGLRenderer({ canvas: els.canvas, antialias: true });
+const renderer = new THREE.WebGLRenderer({ canvas: els.canvas, antialias: true, preserveDrawingBuffer: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -547,6 +547,7 @@ const COURSES = [
   { name: 'Nightmare Alley',  emoji: '💀', difficulty: 5, seed: 444, palette: [0x22223a, 0xe8344b, 0x9b4dff, 0xff8c42], sections: ['hammers', 'doubleSpin', 'beams', 'leap', 'bumpers'] },
   { name: 'Tsunami Plunge',   emoji: '🌪️', difficulty: 5, seed: 555, palette: [0x1f8fe0, 0x9b4dff, 0xe8344b, 0x2ed3b7], sections: ['waterslide', 'doubleSpin', 'waterslide', 'hammers', 'leap'] },
   { name: 'Crown Rush',       emoji: '👑', difficulty: 5, seed: 666, palette: [0xf4c542, 0xe8344b, 0x9b4dff, 0x2f9df4], sections: ['doubleSpin', 'hammers', 'fans', 'moving', 'leap'] },
+  { name: 'Hospital Dash',    emoji: '🏥', difficulty: 3, seed: 777, palette: [0xffffff, 0xe8344b, 0x2ed3b7, 0x54c8ff], sections: ['beams', 'stairs', 'spinnerBridge', 'bumpers'] },
 ];
 const SECTION_ICONS = { stones: '🪨', spinnerBridge: '🌀', bumpers: '🎳', moving: '⛴️', beams: '🌉', fans: '🌪️', hammers: '🔨', leap: '🚀', stairs: '🪜', doubleSpin: '🌀🌀', waterslide: '💦' };
 
@@ -1242,39 +1243,106 @@ function startTournament() {
   showCourseSelect(0);
 }
 
-/* ============================== Course select ============================== */
+/* ============================== Course roulette ============================== */
+// Real preview pictures: each course is built in the 3D scene, rendered once,
+// and a downscaled screenshot is used as that course's picture on the roulette.
+let COURSE_THUMBS = [];
+function captureCourseThumbs() {
+  const thumbs = [];
+  const small = document.createElement('canvas'); small.width = 384; small.height = 216;
+  const g = small.getContext('2d');
+  const wasVisible = players.map(p => p.group.visible);
+  players.forEach(p => { p.group.visible = false; });
+  const oldFog = scene.fog; scene.fog = null; // fog would wash every picture the same pale colour
+  sunSprite.visible = false; // the big glow sprite sits at the origin before the first frame
+  sun.position.set(18, 30, 14); sun.target.position.set(0, 0, -25); sun.target.updateMatrixWorld();
+  for (let i = 0; i < COURSES.length; i++) {
+    buildCourse(0, i);
+    camera.position.set(0, 6, 11);
+    camera.lookAt(0, -0.5, -12);
+    renderer.render(scene, camera);
+    try {
+      const src = renderer.domElement;
+      const sAspect = src.width / src.height, tAspect = 384 / 216;
+      let sw, sh, sx, sy;
+      if (sAspect > tAspect) { sh = src.height; sw = sh * tAspect; sx = (src.width - sw) / 2; sy = 0; }
+      else { sw = src.width; sh = sw / tAspect; sx = 0; sy = (src.height - sh) / 2; }
+      g.drawImage(src, sx, sy, sw, sh, 0, 0, 384, 216);
+      thumbs.push(small.toDataURL('image/jpeg', 0.72));
+    } catch (e) { thumbs.push(null); }
+  }
+  players.forEach((p, i) => { p.group.visible = wasVisible[i]; });
+  scene.fog = oldFog; sunSprite.visible = true;
+  buildCourse(0, 0);
+  return thumbs;
+}
+
 function renderCourseGrid() {
   els.courseGrid.innerHTML = '';
-  const hex = n => '#' + n.toString(16).padStart(6, '0');
   COURSES.forEach((c, i) => {
-    const btn = document.createElement('button');
-    btn.className = 'course-card';
-    btn.style.background = `linear-gradient(160deg, ${hex(c.palette[0])}, ${hex(c.palette[1])} 55%, ${hex(c.palette[2])})`;
+    const card = document.createElement('div');
+    card.className = 'course-card';
     const isWater = c.sections.includes('waterslide');
-    btn.innerHTML = `<span class="course-badge">${isWater ? '💦 WATER SLIDE' : '🏃 LAND'}</span>` +
-      `<span class="course-emoji">${c.emoji}</span>` +
-      `<span class="course-name">${escapeHtml(c.name)}</span>` +
-      `<span class="course-diff">${'★'.repeat(c.difficulty)}${'☆'.repeat(5 - c.difficulty)}</span>` +
-      `<span class="course-icons">${c.sections.map(s => SECTION_ICONS[s] || '').join(' ')}</span>`;
-    btn.addEventListener('click', () => chooseCourse(i));
-    els.courseGrid.appendChild(btn);
+    const thumb = COURSE_THUMBS[i];
+    card.innerHTML = `<span class="course-badge">${isWater ? '💦 WATER SLIDE' : '🏃 LAND'}</span>` +
+      (thumb
+        ? `<img class="course-thumb" src="${thumb}" alt="${escapeHtml(c.name)} course preview">`
+        : `<span class="course-emoji">${c.emoji}</span>`) +
+      `<span class="course-name">${escapeHtml(c.name)}</span>`;
+    els.courseGrid.appendChild(card);
   });
 }
+
+let rouletteToken = 0;
+let rouletteTimers = [];
+function clearRoulette() { rouletteTimers.forEach(clearTimeout); rouletteTimers = []; }
+
 function showCourseSelect(round) {
   const R = ROUNDS[round];
-  els.courseRoundLabel.textContent = round === ROUNDS.length - 1 ? `${R.name} — PICK THE FINAL COURSE!` : `${R.name} — PICK A COURSE`;
+  els.courseRoundLabel.textContent = round === ROUNDS.length - 1 ? `${R.name} — FINAL COURSE ROULETTE!` : `${R.name} — COURSE ROULETTE!`;
   els.courseSubLabel.textContent = round === ROUNDS.length - 1
     ? `${participants.length} legends · winner takes the crown 👑`
     : `${participants.length} beans · top ${R.qual} qualify`;
   els.lobby.hidden = true; els.result.hidden = true; els.hud.hidden = true; els.pauseMenu.hidden = true;
   els.courseSelect.hidden = false;
   sfx.click();
+
+  // Roulette: a highlight spins around all the course pictures, slows down,
+  // and lands on a random course. The player doesn't choose.
+  const token = ++rouletteToken;
+  clearRoulette();
+  const cards = Array.from(els.courseGrid.children);
+  cards.forEach(c => c.classList.remove('roulette-hot', 'roulette-winner'));
+  const n = COURSES.length;
+  const target = Math.floor(Math.random() * n);
+  let cur = Math.floor(Math.random() * n);
+  const delta = ((target - cur) % n + n) % n;
+  const totalSteps = n * 2 + delta; // final landed step must be `target`
+  let step = 0;
+  const tick = () => {
+    if (token !== rouletteToken) return;
+    cards.forEach((c, i) => c.classList.toggle('roulette-hot', i === cur));
+    if (step % 3 === 0) tone(520 + step * 9, 520 + step * 9, 0.05, 'square', 0.045);
+    step++;
+    if (step > totalSteps) {
+      cards.forEach(c => c.classList.remove('roulette-hot'));
+      cards[target].classList.add('roulette-winner');
+      els.courseSubLabel.textContent = `🎲 ${COURSES[target].name} — get ready!`;
+      sfx.qualify();
+      rouletteTimers.push(setTimeout(() => { if (token === rouletteToken) chooseCourse(target); }, 1150));
+      return;
+    }
+    cur = (cur + 1) % n;
+    const prog = step / totalSteps;
+    const delay = 55 + Math.pow(prog, 2.2) * 340; // spin fast, then decelerate
+    rouletteTimers.push(setTimeout(tick, delay));
+  };
+  rouletteTimers.push(setTimeout(tick, 650));
 }
 function chooseCourse(i) {
   ac(); sfx.qualify();
   startRound(roundIdx, i);
 }
-$('btn-course-random').addEventListener('click', () => chooseCourse(Math.floor(Math.random() * COURSES.length)));
 $('btn-course-back').addEventListener('click', () => { sfx.click(); gotoLobby(); });
 
 function onPlayerFinish(p) {
@@ -1455,6 +1523,7 @@ $('name-input').addEventListener('change', e => {
 });
 
 function gotoLobby() {
+  rouletteToken++; clearRoulette();
   state = 'lobby';
   els.result.hidden = true; els.pauseMenu.hidden = true; els.hud.hidden = true; els.courseSelect.hidden = true;
   els.touch.hidden = true;
@@ -1838,7 +1907,7 @@ function frame() {
 /* ============================== Init ============================== */
 $('name-input').value = save.name || 'You';
 createPlayers();
-buildCourse(0, 0);
+COURSE_THUMBS = captureCourseThumbs(); // builds each course once and captures a real preview picture; ends on course 0
 renderCourseGrid();
 participants = players.slice();
 placeOnStart(participants);
