@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Stumble Royale — Bean Race</title>
+<meta name="description" content="Race 31 rival beans through spinning sweepers, bumper balls and fan corridors. Qualify, survive three rounds, and take the crown!">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🫘</text></svg>">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+</script>
+</head>
+<body>
+<main id="game">
+<canvas id="world" tabindex="0" aria-label="Stumble Royale game world"></canvas>
+
+<!-- HUD -->
+<div id="hud" hidden>
+  <div class="pill hud-top-left">
+    <span>🏆 <b id="hud-place">—</b></span>
+    <span class="sep"></span>
+    <span>👑 <b id="hud-qual">0/16</b> <small>qualified</small></span>
+  </div>
+  <div class="pill hud-top-center">
+    <span id="hud-round">ROUND 1</span>
+    <span id="hud-timer">0:00</span>
+  </div>
+  <div class="pill hud-top-right">
+    <button id="btn-pause" class="icon-btn" title="Pause (Esc)">⏸</button>
+    <button id="btn-sound" class="icon-btn" title="Sound">🔊</button>
+  </div>
+  <div id="progress-wrap"><div id="progress-bar"></div><span id="progress-flag">🏁</span></div>
+  <div id="position-banner" hidden></div>
+  <div id="feed"></div>
+  <div class="hint-bar">WASD / Arrows — move · <b>Space</b> jump · <b>Shift</b> dive · <b>F</b> shove · Drag mouse — camera · <b>1</b> emote</div>
+</div>
+
+<!-- Touch controls -->
+<div id="touch" hidden>
+  <div id="joy"><div id="joy-knob"></div></div>
+  <div id="touch-btns">
+    <button id="btn-emote" class="tbtn small">💃</button>
+    <button id="btn-shove" class="tbtn small shove">💥</button>
+    <button id="btn-dive" class="tbtn">🛷<small>DIVE</small></button>
+    <button id="btn-jump" class="tbtn jump">⬆<small>JUMP</small></button>
+  </div>
+</div>
+
+<div id="countdown" hidden>3</div>
+<div id="toast" role="status"></div>
+
+<!-- LOBBY -->
+<section id="lobby">
+  <div class="lobby-top panel">
+    <div class="brand"><span class="bean-logo"></span><div><b>STUMBLE<br>ROYALE</b><small>32-BEAN RACE</small></div></div>
+    <div class="currency">
+      <span class="pill">🪙 <b id="cur-coins">0</b></span>
+      <span class="pill">💎 <b id="cur-gems">0</b></span>
+      <span class="pill">🏆 <b id="cur-trophies">0</b></span>
+    </div>
+  </div>
+
+  <div class="lobby-mid">
+    <div class="panel customize">
+      <h3>Customize</h3>
+      <label>Your name <input id="name-input" maxlength="12" value="You"></label>
+      <div class="skin-grid" id="skin-grid"></div>
+      <p class="tiny" id="skin-note">Win races to earn coins, gems &amp; trophies.</p>
+    </div>
+    <div class="play-box">
+      <div class="mode-pill">👥 32 PLAYERS · 3 ROUNDS · 1 CROWN</div>
+      <button id="btn-play" class="big-play">PLAY!</button>
+      <div class="mode-sub">Race 1 → Qualify 16 · Race 2 → Qualify 8 · Final → Winner 👑</div>
+    </div>
+    <div class="panel howto">
+      <h3>How to play</h3>
+      <ul>
+        <li>🏃 Run, jump (<b>Space</b>) and dive (<b>Shift</b>)</li>
+        <li>🌀 Dodge sweepers, hammers &amp; bumper balls</li>
+        <li>🛷 Dive to slide far and recover from falls</li>
+        <li>🏁 Be in the top 16 / 8 to qualify for the next round</li>
+        <li>👑 Win the final race to take the crown</li>
+      </ul>
+      <p class="tiny">Fall off? You respawn at the last checkpoint.</p>
+    </div>
+  </div>
+
+  <div class="lobby-bottom">
+    <span class="pill">Version <span id="version">0.36.0</span></span>
+    <span class="pill dim">Move WASD · Jump Space · Dive Shift · Camera drag</span>
+  </div>
+</section>
+
+<!-- Round end / results -->
+<section id="result" hidden>
+  <div class="panel result-card">
+    <div id="result-emoji">🏆</div>
+    <h2 id="result-title">Qualified!</h2>
+    <p id="result-sub"></p>
+    <div id="result-rewards"></div>
+    <ol id="result-list"></ol>
+    <div class="result-btns">
+      <button id="btn-next" class="big-play small-play">NEXT RACE ›</button>
+      <button id="btn-again" class="big-play small-play alt" hidden>PLAY AGAIN</button>
+      <button id="btn-lobby" class="ghost-btn">Lobby</button>
+    </div>
+  </div>
+</section>
+
+<!-- Pause -->
+<section id="pause-menu" hidden>
+  <div class="panel result-card">
+    <h2>⏸ Paused</h2>
+    <button id="btn-resume" class="big-play small-play">RESUME</button>
+    <button id="btn-quit" class="ghost-btn">Quit to lobby</button>
+    <p class="tiny">Esc / P to resume</p>
+  </div>
+</section>
+
+<div id="load-error" hidden>Could not load the 3D engine (Three.js CDN). Check your connection and reload.</div>
+</main>
+<script>setTimeout(function(){ if(!window.__stumbleReady) document.getElementById('load-error').hidden=false; }, 6000);</script>
+<script type="module" src="game.js"></script>
+<script>
+fetch('../VERSION?t=' + Date.now(), { cache: 'no-store' })
+  .then(function (r) { return r.text(); })
+  .then(function (v) { v = v.trim(); if (v) document.getElementById('version').textContent = v; })
+  .catch(function () {});
+</script>
+</body>
+</html>

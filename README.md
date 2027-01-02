@@ -4,6 +4,7 @@ Static HTML/CSS/JS games, published free via GitHub Pages (no build step).
 
 - `carcombat/` — Extreme City Driving
 - `sinkcity/` — Sink City
+- `stumble/` — Stumble Royale (3D bean battle-royale racer; loads Three.js from CDN)
 - `index.html` (root) — landing page linking all games; add a card per new game
 
 ## Publishing (GitHub Pages + custom domain)
