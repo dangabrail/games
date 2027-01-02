@@ -1252,6 +1252,7 @@ let participants = [];
 let finishCount = 0;
 let raceTime = 0, countdownT = 0, elapsed = 0;
 let pendingEnd = null; // {t, kind}
+let ffActive = false; // fast-forward: once YOU finish, everyone else races at 3x to the line
 let rewarded = false;
 let finishers = []; // players in finish order this round
 const confetti = [];
@@ -1287,7 +1288,7 @@ function startRound(idx, courseIdx = 0) {
   roundIdx = idx;
   buildCourse(idx, courseIdx);
   placeOnStart(participants);
-  finishCount = 0; finishers = []; raceTime = 0; pendingEnd = null; rewarded = false;
+  finishCount = 0; finishers = []; raceTime = 0; pendingEnd = null; rewarded = false; ffActive = false;
   const R = ROUNDS[idx];
   els.round.textContent = `${R.name} · ${course.courseName}`;
   els.qual.textContent = `0/${R.qual}`;
@@ -1825,8 +1826,14 @@ function frame() {
         const R = ROUNDS[roundIdx];
         const isFinal = roundIdx === ROUNDS.length - 1;
         if (isFinal && finishCount >= 1 && !pendingEnd) pendingEnd = { t: 0.9 };
-        else if (!isFinal && me().finished && me().place <= R.qual && !pendingEnd) pendingEnd = { t: 1.4 };
+        else if (!isFinal && me().finished && me().place <= R.qual && !pendingEnd) pendingEnd = { t: 7 }; // backstop; fast-forward usually fills the spots first
         else if (!isFinal && finishCount >= R.qual && !me().finished && !pendingEnd) pendingEnd = { t: 0.5 };
+        // You finished -> everybody else comes fast (3x) until the qualifying spots are filled
+        if (!isFinal && me().finished && !ffActive) {
+          ffActive = true;
+          toast('⏩ Everyone else speeds up…', 1800);
+        }
+        if (ffActive && finishCount >= R.qual && pendingEnd) pendingEnd.t = Math.min(pendingEnd.t || 0, 0.05);
         if (raceTime >= R.limit && !pendingEnd) pendingEnd = { t: 0.1, timeout: true };
       }
       if (pendingEnd && state === 'racing') {
@@ -1876,8 +1883,19 @@ function frame() {
                 if (dist < 1.7 && dist > 0.01 && (dxo * fx2 + dzo * fz2) / dist > 0.55 && Math.random() < dt * 0.9) { doShove(pl); break; }
               }
             }
-            const bi = botInput(pl, dt);
-            stepPlayer(pl, bi.dir, bi.speed, dt, bi.wantJump, bi.wantDive);
+            if (ffActive) {
+              // Fast-forward: everyone else's simulation runs 3 steps per frame
+              // at NORMAL speeds — same jump arcs and trajectories as usual,
+              // just 3x sooner. (Multiplying velocity broke leap-pad/gap arcs.)
+              for (let s = 0; s < 3; s++) {
+                const bi = botInput(pl, dt);
+                stepPlayer(pl, bi.dir, bi.speed, dt, bi.wantJump, bi.wantDive);
+                if (pl.finished) break;
+              }
+            } else {
+              const bi = botInput(pl, dt);
+              stepPlayer(pl, bi.dir, bi.speed, dt, bi.wantJump, bi.wantDive);
+            }
             if (Math.random() < dt * 0.05) { pl.emoteT = 1.2; pl.emoteType = Math.floor(Math.random() * 3); }
           }
         }
@@ -1989,7 +2007,7 @@ refreshCurrency();
 renderSkins();
 window.__stumbleReady = true;
 window.__stumbleDebug = () => ({
-  state, roundIdx, raceTime: +raceTime.toFixed(1), finishCount, parts: participants.length, qual: ROUNDS[roundIdx].qual,
+  state, roundIdx, raceTime: +raceTime.toFixed(1), finishCount, parts: participants.length, qual: ROUNDS[roundIdx].qual, ff: ffActive,
   me: me() ? { z: +me().group.position.z.toFixed(1), y: +me().group.position.y.toFixed(1), place: me().place, finished: me().finished, cp: me().cpIdx, diveT: +me().diveT.toFixed(2), grounded: me().grounded } : null,
   course: course ? course.courseName : null,
   leader: participants.length ? (() => { const r = rankList(); return r[0] ? { name: r[0].name, z: +r[0].group.position.z.toFixed(1), place: r[0].place } : null; })() : null,
