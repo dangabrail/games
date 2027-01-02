@@ -1249,7 +1249,10 @@ function spawnPoliceReinforcements(n) {
 function limitPoliceChaseToFive() { // only ever FIVE police cars on you at once: the five nearest chasers keep coming
   const tp = driving ? currentCar.group.position : playerPerson.group.position;
   const chasers = policeCars.filter(c => c.chasing && !c.exploded && !c._sunk && !(driving && c === currentCar));
-  chasers.sort((a, b) => Math.hypot(a.group.position.x - tp.x, a.group.position.z - tp.z) - Math.hypot(b.group.position.x - tp.x, b.group.position.z - tp.z));
+  // prefer cruisers BEHIND you: police always approach from the rear, never cut you off from the front
+  const pH2 = driving ? currentCar.heading : playerPerson.group.rotation.y;
+  const bs2 = c => (c.group.position.x - tp.x) * -Math.sin(pH2) + (c.group.position.z - tp.z) * -Math.cos(pH2);
+  chasers.sort((a, b) => (bs2(b) > 0 ? 4000 : 0) - (bs2(a) > 0 ? 4000 : 0) || Math.hypot(a.group.position.x - tp.x, a.group.position.z - tp.z) - Math.hypot(b.group.position.x - tp.x, b.group.position.z - tp.z));
   for (let i = 5; i < chasers.length; i++) chasers[i].chasing = false;
 }
 function triggerPoliceChase() {
@@ -1260,10 +1263,12 @@ function triggerPoliceChase() {
   const spawned = policeCars.slice(before);
   const tp = driving ? currentCar.group.position : playerPerson.group.position;
   if (!wasWanted) {
-    // start of a chase: exactly five cars on you — 3 fresh ones thundering in from behind + the 2 nearest existing cruisers
+    // start of a chase: exactly five cars on you — 3 fresh ones thundering in from behind + the 2 nearest cruisers BEHIND you
     for (const c of policeCars) c.chasing = false;
-    const existing = policeCars.filter(c => !spawned.includes(c) && !c.exploded && !c._sunk && !(driving && c === currentCar));
-    existing.sort((a, b) => Math.hypot(a.group.position.x - tp.x, a.group.position.z - tp.z) - Math.hypot(b.group.position.x - tp.x, b.group.position.z - tp.z));
+    const pH = driving ? currentCar.heading : playerPerson.group.rotation.y;
+    const behindScore2 = c => (c.group.position.x - tp.x) * -Math.sin(pH) + (c.group.position.z - tp.z) * -Math.cos(pH);
+    const existing = policeCars.filter(c => !spawned.includes(c) && !c.exploded && !c._sunk && !(driving && c === currentCar) && behindScore2(c) > -4);
+    existing.sort((a, b) => behindScore2(b) - behindScore2(a));
     for (let i = 0; i < Math.min(2, existing.length); i++) existing[i].chasing = true;
     for (const c of spawned) c.chasing = true;
   } else {
@@ -2225,18 +2230,23 @@ let beachFoam = null;
 }
 
 /* ---------- JAIL at (150,-185): smash the barred window (F x4) to escape ---------- */
-let jailWindow = null;
-let jailLight = null;
-const JAIL_RECT = { minX: 139, maxX: 161, minZ: -192, maxZ: -178 };
-function posInJail(p) { return p.x > JAIL_RECT.minX && p.x < JAIL_RECT.maxX && p.z > JAIL_RECT.minZ && p.z < JAIL_RECT.maxZ; }
-function pushOutOfJail(pos, m = 1.6) { // police cars/officers are never allowed inside the jail walls
-  if (!posInJail(pos)) return;
-  const dW = pos.x - JAIL_RECT.minX, dE = JAIL_RECT.maxX - pos.x, dN = pos.z - JAIL_RECT.minZ, dS = JAIL_RECT.maxZ - pos.z;
+let jailWindow = null; // (legacy name: the home jail's window)
+const jails = []; // every jail in the world: home city, Water City, other country
+function jailAt(p) { return jails.find(j => p.x > j.rect.minX && p.x < j.rect.maxX && p.z > j.rect.minZ && p.z < j.rect.maxZ) || null; }
+function posInJail(p) { return !!jailAt(p); }
+function pushOutOfJail(pos, m = 1.6) { // police cars/officers are never allowed inside any jail's walls
+  const j = jailAt(pos); if (!j) return;
+  const R = j.rect;
+  const dW = pos.x - R.minX, dE = R.maxX - pos.x, dN = pos.z - R.minZ, dS = R.maxZ - pos.z;
   const mn = Math.min(dW, dE, dN, dS);
-  if (mn === dW) pos.x = JAIL_RECT.minX - m; else if (mn === dE) pos.x = JAIL_RECT.maxX + m;
-  else if (mn === dN) pos.z = JAIL_RECT.minZ - m; else pos.z = JAIL_RECT.maxZ + m;
+  if (mn === dW) pos.x = R.minX - m; else if (mn === dE) pos.x = R.maxX + m;
+  else if (mn === dN) pos.z = R.minZ - m; else pos.z = R.maxZ + m;
 }
-{
+function makeJail(cx, cz) {
+  const rect = { minX: cx - 11, maxX: cx + 11, minZ: cz - 7, maxZ: cz + 7 };
+  const J = { rect, cx, cz, winPos: new THREE.Vector3(cx - 4, 1.5, cz + 7), spawn: { x: cx, z: cz + 3 }, light: null, window: null };
+  jails.push(J);
+  {
   const brickMat = new THREE.MeshStandardMaterial({ map: dirtTex, color: 0xa88a7a, roughness: 0.95 });
   const barMat = new THREE.MeshStandardMaterial({ color: 0x3a3f46, roughness: 0.45, metalness: 0.6 });
   const jail = new THREE.Group();
@@ -2281,19 +2291,25 @@ function pushOutOfJail(pos, m = 1.6) { // police cars/officers are never allowed
   toilet.position.set(9.5, 0.28, 5.5); jail.add(toilet);
   jail.add(box(0.7, 0.9, 0.35, M.whitePaint, 9.5, 1.0, 5.85, false));
   jail.add(box(0.9, 0.85, 0.6, M.whitePaint, 8.2, 0.43, -5.5, false));
-  jail.position.set(150, 0, -185); scene.add(jail);
-  jailLight = new THREE.PointLight(0xffd9a0, 0, 18, 1.5);
-  jailLight.position.set(150, 3.4, -185); scene.add(jailLight);
-  houseBounds.push({ ...JAIL_RECT, jail: true });
-  houseColliders.push({ minX: 139, maxX: 145.4, minZ: -178.33, maxZ: -177.67, name: 'the jail' });
-  houseColliders.push({ minX: 146.6, maxX: 161, minZ: -178.33, maxZ: -177.67, name: 'the jail' });
-  houseColliders.push({ minX: 138.67, maxX: 139.33, minZ: -192, maxZ: -178, name: 'the jail' });
-  houseColliders.push({ minX: 160.67, maxX: 161.33, minZ: -192, maxZ: -178, name: 'the jail' });
-  houseColliders.push({ minX: 139, maxX: 161, minZ: -192.33, maxZ: -191.67, name: 'the jail' });
-  const winCol = { x: 146, z: -178, r: 0.8, name: 'jail bars' };
+  jail.position.set(cx, 0, cz); scene.add(jail);
+  J.light = new THREE.PointLight(0xffd9a0, 0, 18, 1.5);
+  J.light.position.set(cx, 3.4, cz); scene.add(J.light);
+  houseBounds.push({ ...rect, jail: true });
+  houseColliders.push({ minX: rect.minX, maxX: cx - 4.6, minZ: rect.maxZ - 0.33, maxZ: rect.maxZ + 0.33, name: 'the jail' });
+  houseColliders.push({ minX: cx - 3.4, maxX: rect.maxX, minZ: rect.maxZ - 0.33, maxZ: rect.maxZ + 0.33, name: 'the jail' });
+  houseColliders.push({ minX: rect.minX - 0.33, maxX: rect.minX + 0.33, minZ: rect.minZ, maxZ: rect.maxZ, name: 'the jail' });
+  houseColliders.push({ minX: rect.maxX - 0.33, maxX: rect.maxX + 0.33, minZ: rect.minZ, maxZ: rect.maxZ, name: 'the jail' });
+  houseColliders.push({ minX: rect.minX, maxX: rect.maxX, minZ: rect.minZ - 0.33, maxZ: rect.minZ + 0.33, name: 'the jail' });
+  const winCol = { x: cx - 4, z: cz + 7, r: 0.8, name: 'jail bars' };
   circleColliders.push(winCol);
-  jailWindow = { pos: new THREE.Vector3(146, 1.5, -178), hp: 4, broken: false, escaped: false, bars, col: winCol };
+  J.window = { pos: J.winPos, hp: 4, broken: false, escaped: false, bars, col: winCol, jail: J };
+  if (!jailWindow) jailWindow = J.window; // legacy reference = first (home) jail
+  return J;
+  }
 }
+makeJail(150, -185); // 🏠 home-city jail
+makeJail(COUNTRY2_OX - 84, -84); // 🏜️ other-country jail (same city, own lockup)
+makeJail(WATER_CX - 84, WATER_CZ - 84); // 🌊 Water City jail on the platform
 
 /* ---------- people ---------- */
 function makePerson(shirtColor, pantsColor) {
@@ -2925,9 +2941,10 @@ function updateFoot(dt) {
     const b = h.bounds;
     if (gp.x > b.minX && gp.x < b.maxX && gp.z > b.minZ && gp.z < b.maxZ) insideHouse = h;
   }
-  if (jailLight) jailLight.intensity = (gp.x > 139 && gp.x < 161 && gp.z > -192 && gp.z < -178) ? 14 : 0;
-  if (jailWindow && jailWindow.broken && !jailWindow.escaped && gp.z > -176) {
-    jailWindow.escaped = true;
+  for (const j of jails) if (j.light) j.light.intensity = posInJail(gp) ? 14 : 0;
+  const curJail = jailAt(gp);
+  if (curJail && curJail.window.broken && !curJail.window.escaped && gp.z > curJail.rect.maxZ + 2) {
+    curJail.window.escaped = true;
     showMsg('🏃 You escaped from jail! The police are coming — keep moving!', 3200);
     wanted = 1;
     for (const c of policeCars) if (!c.exploded && !c._sunk && !(driving && currentCar === c)) c.chasing = true;
@@ -3329,11 +3346,12 @@ function updateTraffic(dt, t) {
   }
 }
 /* ---------- police officers on foot + arrest + jail ---------- */
-function breakJailWindow() {
-  jailWindow.broken = true;
-  jailWindow.bars.visible = false;
-  jailWindow.col.disabled = true;
-  const jp = jailWindow.pos.clone(); jp.y = 1.5;
+function breakJailWindow(w = jailWindow) {
+  if (!w) return;
+  w.broken = true;
+  w.bars.visible = false;
+  w.col.disabled = true;
+  const jp = w.pos.clone(); jp.y = 1.5;
   sparks(jp, 30);
   noiseBurst(0.3, 0.4, 3000); thump(0.4);
   showMsg('💥 Bars blown/broken — climb out and RUN! (south)', 2800);
@@ -3342,12 +3360,19 @@ function killOfficer(off) { // any way an officer dies: punch, bullet, bomb, thr
   if (!off || off.dead) return;
   off.dead = true; off.state = 'dead'; off._notice = 0;
 }
+function nearestJail(px, pz) { // the jail of the city you're caught in
+  let best = jails[0], bd = 1e9;
+  for (const j of jails) { const d = Math.hypot(j.cx - px, j.cz - pz); if (d < bd) { bd = d; best = j; } }
+  return best;
+}
 function sendToJail() {
-  if (jailWindow && jailWindow.broken) {
-    jailWindow.broken = false; jailWindow.hp = 4; jailWindow.escaped = false;
-    jailWindow.bars.visible = true; jailWindow.col.disabled = false;
+  const J = nearestJail(playerPerson.group.position.x, playerPerson.group.position.z);
+  const W = J.window;
+  if (W && W.broken) {
+    W.broken = false; W.hp = 4; W.escaped = false;
+    W.bars.visible = true; W.col.disabled = false;
   }
-  playerPerson.group.position.set(150, 0, -182);
+  playerPerson.group.position.set(J.spawn.x, 0, J.spawn.z);
   playerPerson.group.rotation.y = -0.78;
   personVelY = 0; grounded = true;
   for (const off of officers) {
@@ -3654,9 +3679,11 @@ function explodeBombAt(p) {
   collapseBridgesAt(p); // 🌉 a bomb on a bridge drops the whole span into the sea
   // bomb inside the jail / at the barred window: blow the bars out and escape (it must not kill you — the cell is tiny!)
   let jailEscapeBlast = false;
-  if (jailWindow && !jailWindow.broken && p.x > 137 && p.x < 163 && p.z > -194 && p.z < -176) {
-    jailEscapeBlast = true;
-    breakJailWindow();
+  for (const j of jails) { // any jail: a blast inside it blows its bars out
+    if (j.window && !j.window.broken && p.x > j.rect.minX - 2 && p.x < j.rect.maxX + 2 && p.z > j.rect.minZ - 2 && p.z < j.rect.maxZ + 2) {
+      jailEscapeBlast = true;
+      breakJailWindow(j.window);
+    }
   }
   // caught in your own blast (or standing next to someone else's) = YOU LOST
   const pp = driving ? currentCar.group.position : playerPerson.group.position;
@@ -3697,9 +3724,9 @@ function updateBombs(dt) {
       if (!struck && b.obj.position.y < 4) {
         struck = houseBounds.some(hb => !hb.destroyed && !hb.jail && b.obj.position.x > hb.minX && b.obj.position.x < hb.maxX && b.obj.position.z > hb.minZ && b.obj.position.z < hb.maxZ);
       }
-      if (!struck && jailWindow && !jailWindow.broken && b.obj.position.y < 3.2) {
-        // jail bars: a bomb hitting the barred window blows it open
-        struck = Math.hypot(jailWindow.pos.x - b.obj.position.x, jailWindow.pos.z - b.obj.position.z) < 1.3;
+      if (!struck && b.obj.position.y < 3.2) {
+        // any jail's bars: a bomb hitting the barred window blows it open
+        struck = jails.some(j => j.window && !j.window.broken && Math.hypot(j.winPos.x - b.obj.position.x, j.winPos.z - b.obj.position.z) < 1.3);
       }
       if (struck) { explodeBombAt(b.obj.position.clone()); scene.remove(b.obj); bombs.splice(i, 1); continue; }
     } else {
@@ -4113,17 +4140,19 @@ function doPunch() {
       return;
     }
   }
-  // jail window bars: smash them with F to escape
-  if (jailWindow && !jailWindow.broken) {
-    const jw = jailWindow.pos;
+  // jail window bars (any jail): smash them with F to escape
+  for (const j of jails) {
+    const W = j.window;
+    if (!W || W.broken) continue;
+    const jw = W.pos;
     const dxj = jw.x - gp.x, dzj = jw.z - gp.z;
     if (Math.hypot(dxj, dzj) < 2.4 && dxj * fwdX + dzj * fwdZ > 0.3) {
-      jailWindow.hp--;
+      W.hp--;
       const jp = jw.clone(); jp.y = 1.5;
       sparks(jp, 10);
       noiseBurst(0.18, 0.35, 2400); thump(0.3);
-      if (jailWindow.hp <= 0) breakJailWindow();
-      else showMsg(`🔨 The bars bend… ${jailWindow.hp} more hit${jailWindow.hp === 1 ? '' : 's'}!`, 1300);
+      if (W.hp <= 0) breakJailWindow(W);
+      else showMsg(`🔨 The bars bend… ${W.hp} more hit${W.hp === 1 ? '' : 's'}!`, 1300);
       return;
     }
   }
@@ -4774,8 +4803,9 @@ function updatePrompt() {
     text = nearDoor.doorManual ? 'Press G to close the front door 🚪' : 'Press G to open the front door 🚪';
   } else if (nearPickable) {
     text = `Press J to pick up the ${nearPickable.kind}`;
-  } else if (!driving && playerPerson.group.position.x > 139 && playerPerson.group.position.x < 161 && playerPerson.group.position.z > -192 && playerPerson.group.position.z < -178) {
-    text = (jailWindow && jailWindow.broken)
+  } else if (!driving && jailAt(playerPerson.group.position)) {
+    const j = jailAt(playerPerson.group.position);
+    text = (j.window && j.window.broken)
       ? '🏃 The bars are out — climb out the window (south) and RUN!'
       : '🚔 You\'re in jail! Smash the barred window with F (4 hits) — or throw a bomb (B) at it 💣';
   } else if (!driving && apartmentTowers.some(t => inTowerShaft(t, playerPerson.group.position.x, playerPerson.group.position.z))) {
@@ -4897,16 +4927,18 @@ function updateCamera(dt) {
   } else {
     if (camera.fov !== 75) { camera.fov = 75; camera.updateProjectionMatrix(); }
     const gp = playerPerson.group.position;
-    // in jail: camera sits BEHIND you at head height inside the cell (not up on the roof looking down)
-    const inJail = gp.x > 139 && gp.x < 161 && gp.z > -192 && gp.z < -178;
+    // in any jail: camera sits BEHIND you at head height inside the cell (not up on the roof looking down)
+    const jailHere = jailAt(gp);
+    const inJail = !!jailHere;
     const dist = camMode === 1 ? 11 : (insideHouse || inJail) ? 3.2 : 6.2;
     const back = new THREE.Vector3(Math.sin(camYaw), 0, Math.cos(camYaw));
     const desired = gp.clone().addScaledVector(back, -dist);
     desired.y = (insideHouse || inJail) ? gp.y + 1.9 : gp.y + 2.6 + camPitch * 4; // stay under the ceiling indoors / in the cell
     clampToCountry(desired); // whole-world clamp — the old home-city-only clamp put the camera hundreds of metres away in the other cities
     if (inJail) {
-      desired.x = clamp(desired.x, 139.5, 160.5);
-      desired.z = clamp(desired.z, -191.5, -178.5);
+      const R = jailHere.rect;
+      desired.x = clamp(desired.x, R.minX + 0.5, R.maxX - 0.5);
+      desired.z = clamp(desired.z, R.minZ + 0.5, R.maxZ - 0.5);
     } else if (insideHouse) {
       // keep the camera inside the room with you
       const b = insideHouse.bounds;
