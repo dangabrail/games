@@ -519,8 +519,8 @@ function makePlayer(i, def) {
     grounded: false, groundPlat: null, facing: Math.PI,
     runPhase: Math.random() * 6, idlePhase: Math.random() * 6,
     lane: (Math.random() - 0.5) * 10, laneTimer: Math.random() * 3,
-    skill: def.isPlayer ? 1 : 0.4 + Math.random() * 0.55,
-    speed: def.isPlayer ? 8.4 : 6.9 + Math.random() * 1.9,
+    skill: def.isPlayer ? 1 : (def.skill ?? (0.4 + Math.random() * 0.55)),
+    speed: def.isPlayer ? 8.4 : (def.speed ?? (6.9 + Math.random() * 1.9)),
     cpIdx: 0, respawn: new THREE.Vector3(),
     finished: false, place: 0, stun: 0, spinCd: 0, bumpCd: 0, padCd: 0, diveT: 0, diveDir: new THREE.Vector3(),
     emoteT: 0, emoteType: 0, squash: 0, active: true, jumpHeld: false,
@@ -540,7 +540,15 @@ function createPlayers() {
     const ci = Math.random() < 0.3 ? 0 : Math.floor(Math.random() * SKINS.length);
     const cs = SKINS[ci];
     const pantsC = BOT_COLORS[Math.floor(Math.random() * BOT_COLORS.length)];
-    players.push(makePlayer(i + 1, { name: BOT_NAMES[i % BOT_NAMES.length], body: c, belly: 0xffffff, pants: Math.random() < 0.5 ? cs.pants : pantsC, look: cs.look, metal: cs.metal, rough: cs.rough }));
+    // Skill tiers: a few elites are FASTER than you (you have to be very good),
+    // plenty are slower. Player base speed is 8.4.
+    const roll = Math.random();
+    let bSpeed, bSkill;
+    if (roll < 0.18) { bSpeed = 8.8 + Math.random() * 0.9; bSkill = 0.85 + Math.random() * 0.15; }      // elite
+    else if (roll < 0.48) { bSpeed = 8.1 + Math.random() * 0.7; bSkill = 0.65 + Math.random() * 0.2; }  // good
+    else if (roll < 0.78) { bSpeed = 7.3 + Math.random() * 0.8; bSkill = 0.45 + Math.random() * 0.25; } // medium
+    else { bSpeed = 6.1 + Math.random() * 1.1; bSkill = 0.2 + Math.random() * 0.3; }                    // slower
+    players.push(makePlayer(i + 1, { name: BOT_NAMES[i % BOT_NAMES.length], body: c, belly: 0xffffff, pants: Math.random() < 0.5 ? cs.pants : pantsC, look: cs.look, metal: cs.metal, rough: cs.rough, speed: bSpeed, skill: bSkill }));
     const p = players[players.length - 1];
     p.mats.belly.color.setHSL(Math.random(), 0.4, 0.82);
   }
@@ -562,7 +570,7 @@ const COURSES = [
   { name: 'Sunny Dash',       emoji: '☀️', difficulty: 1, seed: 101, palette: [0xffd23f, 0xff8c42, 0xff5d73, 0x7bc82f], sections: ['stones', 'spinnerBridge', 'bumpers', 'stairs'] },
   { name: 'Bouncy Meadow',    emoji: '🌸', difficulty: 1, seed: 202, palette: [0x7bc82f, 0x3ddc5a, 0xffd23f, 0xff6ec7], sections: ['bumpers', 'stones', 'leap', 'spinnerBridge'] },
   { name: 'Wobbly Beams',     emoji: '🎢', difficulty: 2, seed: 303, mood: 'sunset', palette: [0x2f9df4, 0x9b4dff, 0xff6ec7, 0x2ed3b7], sections: ['beams', 'stones', 'stairs', 'bumpers'] },
-  { name: 'Splash Slide',     emoji: '💦', difficulty: 2, seed: 404, palette: [0x2f9df4, 0x54c8ff, 0x2ed3b7, 0xffd23f], sections: ['waterslide', 'stones', 'waterslide', 'bumpers'] },
+  { name: 'Splash Slide',     emoji: '💦', difficulty: 1, seed: 404, palette: [0x2f9df4, 0x54c8ff, 0x2ed3b7, 0xffd23f], sections: ['waterslide', 'stones', 'waterslide', 'bumpers'] },
   { name: 'Fan Zone Frenzy',  emoji: '🌪️', difficulty: 2, seed: 505, palette: [0x9b4dff, 0x3f6dff, 0xff8c42, 0x7bc82f], sections: ['fans', 'spinnerBridge', 'moving', 'bumpers'] },
   { name: 'Hammer Time',      emoji: '🔨', difficulty: 3, seed: 606, palette: [0xff8c42, 0xe8344b, 0xffd23f, 0x22223a], sections: ['hammers', 'stones', 'spinnerBridge', 'leap'] },
   { name: 'Ferry Crossing',   emoji: '⛴️', difficulty: 3, seed: 707, palette: [0x2ed3b7, 0xffb703, 0x2f9df4, 0xff6ec7], sections: ['moving', 'beams', 'stairs', 'spinnerBridge'] },
@@ -574,13 +582,14 @@ const COURSES = [
   { name: 'Nightmare Alley',  emoji: '💀', difficulty: 7, seed: 444, mood: 'night', palette: [0x22223a, 0xe8344b, 0x9b4dff, 0xff8c42], sections: ['hammers', 'doubleSpin', 'beams', 'leap', 'bumpers'], extra: ['gauntlet', 'fans'] },
   { name: 'Tsunami Plunge',   emoji: '🌪️', difficulty: 6, seed: 555, mood: 'storm', palette: [0x1f8fe0, 0x9b4dff, 0xe8344b, 0x2ed3b7], sections: ['waterslide', 'doubleSpin', 'waterslide', 'hammers', 'leap'], extra: ['bumpers', 'fans'] },
   { name: 'Crown Rush',       emoji: '👑', difficulty: 7, seed: 666, mood: 'night', palette: [0xf4c542, 0xe8344b, 0x9b4dff, 0x2f9df4], sections: ['doubleSpin', 'hammers', 'fans', 'moving', 'leap'], extra: ['gauntlet', 'doubleSpin'] },
-  { name: 'Hospital Dash',    emoji: '🏥', difficulty: 3, seed: 777, palette: [0xffffff, 0xe8344b, 0x2ed3b7, 0x54c8ff], sections: ['beams', 'stairs', 'spinnerBridge', 'bumpers'], extra: ['fans'] },
+  { name: 'Hospital Dash',    emoji: '🏥', difficulty: 6, seed: 777, palette: [0xffffff, 0xe8344b, 0x2ed3b7, 0x54c8ff], sections: ['beams', 'stairs', 'spinnerBridge', 'bumpers'], extra: ['fans', 'gauntlet'] },
 ];
 const SECTION_ICONS = { stones: '🪨', spinnerBridge: '🌀', bumpers: '🎳', moving: '⛴️', beams: '🌉', fans: '🌪️', hammers: '🔨', leap: '🚀', stairs: '🪜', doubleSpin: '🌀🌀', waterslide: '💦', gauntlet: '💀' };
 
 let course = null; // {group, plats, spinners, hammers, bumpers, fans, finishZ, checkpoints, startZ}
 let courseGroup = null;
 
+let buildCounter = 0;
 function buildCourse(roundIdx, courseIdx = 0) {
   if (courseGroup) { scene.remove(courseGroup); }
   courseGroup = new THREE.Group(); scene.add(courseGroup);
@@ -592,9 +601,15 @@ function buildCourse(roundIdx, courseIdx = 0) {
   if (scene.fog) scene.fog.color.setHex(mood.fog); // fog is null only during thumbnail capture
   sun.color.setHex(mood.sun); sun.intensity = mood.sunI;
   hemiLight.intensity = mood.hemi; hemiLight.color.setHex(mood.hemiC);
-  const rand = mulberry(C.seed);
-  const plats = [], spinners = [], hammers = [], bumpers = [], fans = [], checkpoints = [], rolling = [], balloons = [];
-  const pal = i => C.palette[Math.abs(i) % C.palette.length];
+  // Every race is a fresh build: seed varies per build so layouts, obstacle
+  // positions/speeds and colours shuffle every single race.
+  buildCounter++;
+  const rand = mulberry(C.seed + buildCounter * 7919 + Math.floor(Math.random() * 65535));
+  const plats = [], spinners = [], hammers = [], bumpers = [], fans = [], checkpoints = [], rolling = [], balloons = [], poles = [];
+  const palette = C.palette.slice();
+  for (let i = palette.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); const t = palette[i]; palette[i] = palette[j]; palette[j] = t; }
+  const pal = i => palette[Math.abs(i) % palette.length];
+  let firstSlideZ = null;
   let colorI = 0;
 
   function plat(cx, cz2, w, d, top = 0, color = null, opts = {}) {
@@ -603,13 +618,19 @@ function buildCourse(roundIdx, courseIdx = 0) {
     const sm = sideMaterial(col);
     const m = new THREE.Mesh(boxGeo, [sm, sm, topMaterial(col, !!opts.water), sm, sm, sm]);
     m.scale.set(w, thick, d);
-    m.position.set(cx, top - thick / 2, cz2);
+    if (opts.slopeTo != null) {
+      const midH = (top + opts.slopeTo) / 2;
+      m.position.set(cx, midH - thick / 2, cz2);
+      m.rotation.x = -Math.atan2(top - opts.slopeTo, d); // far (-z) end lower
+    } else {
+      m.position.set(cx, top - thick / 2, cz2);
+    }
     m.castShadow = true; m.receiveShadow = true;
     courseGroup.add(m);
     const p = {
       mesh: m, x: cx, z: cz2, w, d, top, bottom: top - thick,
       move: opts.move || null, baseX: cx, baseZ: cz2, dx: 0, dz: 0,
-      pad: !!opts.pad, water: !!opts.water, startTop: top,
+      pad: !!opts.pad, water: !!opts.water, slopeTo: opts.slopeTo ?? null, startTop: top,
     };
     if (p.move) { p.move.phase = rand() * Math.PI * 2; }
     plats.push(p);
@@ -623,7 +644,7 @@ function buildCourse(roundIdx, courseIdx = 0) {
   let zEdge = -0.5; // front (finish-ward) edge of last safe platform
 
   function entry(color) {
-    const p = plat(0, zEdge - 2.5, 12.5, 5, 0, color ?? pal(colorI++));
+    const p = plat(0, zEdge - 2.5, 11 + rand() * 2.5, 5, 0, color ?? pal(colorI++));
     zEdge -= 5;
     checkpoints.push(new THREE.Vector3(0, 0, zEdge + 2.5));
     return p;
@@ -662,7 +683,7 @@ function buildCourse(roundIdx, courseIdx = 0) {
     }
     gBall.position.set(cx, top + r, cz2);
     courseGroup.add(gBall);
-    rolling.push({ mesh: gBall, cx, x: cx, z: cz2, y: top + r, r, amp, speed: speedA * diffMult, phase: rand() * 6, prevX: cx });
+    rolling.push({ mesh: gBall, cx, x: cx, z: cz2, y: top + r, r, amp: amp * (0.85 + rand() * 0.3), speed: speedA * diffMult * (0.9 + rand() * 0.3), phase: rand() * 6, prevX: cx });
   }
   function addHammer(x, z, top, phase) {
     const pivotY = top + 3.4;
@@ -690,6 +711,21 @@ function buildCourse(roundIdx, courseIdx = 0) {
     prop.position.set(cx - dirx * (w / 2 + 1.2), 0.9, cz2 - dirz * (d / 2 + 1.2));
     prop.rotation.y = Math.atan2(dirx, dirz);
     courseGroup.add(prop);
+  }
+  // A pole stretched across the water slide at surface height +0.78, sweeping
+  // side to side. Jump over it or it knocks you back up the slide.
+  function addSlidePole(z, topY) {
+    const gP = new THREE.Group();
+    const bar = new THREE.Mesh(cylGeo, mat(0xe8344b, { rough: 0.4 }));
+    bar.scale.set(0.16, 9.6, 0.16); bar.rotation.z = Math.PI / 2; bar.castShadow = true; gP.add(bar);
+    for (const s of [-1, 1]) {
+      const end = new THREE.Mesh(ballGeo, mat(0xffd23f, { rough: 0.35 }));
+      end.scale.setScalar(0.34); end.position.x = s * 4.8; gP.add(end);
+    }
+    const y = topY + 0.78;
+    gP.position.set(0, y, z);
+    courseGroup.add(gP);
+    poles.push({ mesh: gP, x: 0, z, y, amp: 2.0 + rand() * 1.4, speed: 1.1 + rand() * 0.8, phase: rand() * 6 });
   }
   function flagPair(z) {
     for (const s of [-1, 1]) {
@@ -719,7 +755,7 @@ function buildCourse(roundIdx, courseIdx = 0) {
       entry();
       const cz2 = zEdge - 8;
       plat(0, cz2, 13, 16, 0);
-      addSpinner((rand() - 0.5) * 2, cz2, 0, (1.7 + rand() * 0.7) * (rand() < 0.5 ? -1 : 1));
+      addSpinner((rand() - 0.5) * 5, cz2, 0, (1.7 + rand() * 0.7) * (rand() < 0.5 ? -1 : 1));
       addSpinner((rand() - 0.5) * 4, cz2 - 0.0, 0, 0, 0.001); spinners.pop(); courseGroup.remove(courseGroup.children[courseGroup.children.length - 1]);
       addBumperBall(-5.4, cz2 + 5, 0); addBumperBall(5.4, cz2 - 5, 0);
       zEdge -= 16; flagPair(zEdge + 8);
@@ -728,8 +764,8 @@ function buildCourse(roundIdx, courseIdx = 0) {
       entry();
       const cz2 = zEdge - 9;
       plat(0, cz2, 13, 18, 0);
-      addSpinner(-2.5, cz2 + 4.5, 0, 1.9);
-      addSpinner(2.5, cz2 - 4.5, 0, -2.1);
+      addSpinner(-2.5 + (rand() - 0.5) * 2, cz2 + 4.5, 0, (1.8 + rand() * 0.8) * (rand() < 0.5 ? -1 : 1));
+      addSpinner(2.5 + (rand() - 0.5) * 2, cz2 - 4.5, 0, (1.9 + rand() * 0.8) * (rand() < 0.5 ? -1 : 1));
       addRollingBall(0, cz2, 0, 4.4, 1.35, 0.9);
       zEdge -= 18;
     },
@@ -746,14 +782,14 @@ function buildCourse(roundIdx, courseIdx = 0) {
       const edge = zEdge;
       // Moving platform ferrying sideways across a gap, then landing deck.
       plat(0, edge - 11, 13, 6, 0);
-      plat(0, edge - 5.5, 4.2, 4.2, 0, 0xffd23f, { move: { axis: 'x', amp: 4.6, speed: 1.1 } });
+      plat(0, edge - 5.5, 4.2, 4.2, 0, 0xffd23f, { move: { axis: 'x', amp: 3.8 + rand() * 1.6, speed: 0.9 + rand() * 0.5 } });
       zEdge = edge - 14;
     },
     beams() {
       entry();
       const cz2 = zEdge - 8;
       const bw = C.difficulty >= 5 ? 1.35 : C.difficulty >= 3 ? 1.6 : 1.9; // harder courses = thinner beams
-      for (const bx of [-4.4, 0, 4.4]) plat(bx, cz2, bw, 16, 0);
+      for (const bx of [-4.4, 0, 4.4]) plat(bx + (rand() - 0.5) * 1.4, cz2, bw, 16, 0);
       // low side rails on the middle beam segments make it fairer
       plat(0, zEdge - 18, 12.5, 4, 0); zEdge -= 20;
     },
@@ -761,8 +797,9 @@ function buildCourse(roundIdx, courseIdx = 0) {
       entry();
       const cz2 = zEdge - 9;
       plat(0, cz2, 12.5, 18, 0);
-      addFanZone(0, cz2 + 4.5, 12, 8, 1, 0, 20);
-      addFanZone(0, cz2 - 4.5, 12, 8, -1, 0, 20);
+      const fd = rand() < 0.5 ? 1 : -1;
+      addFanZone(0, cz2 + 4.5, 12, 8, fd, 0, 20);
+      addFanZone(0, cz2 - 4.5, 12, 8, -fd, 0, 20);
       zEdge -= 18;
     },
     hammers() {
@@ -785,22 +822,47 @@ function buildCourse(roundIdx, courseIdx = 0) {
     },
     waterslide() {
       entry();
-      // Two descending slippery water-slide decks, then steps back up to race level.
-      plat(0, zEdge - 4.5, 11.5, 9, -0.7, 0x2f9df4, { water: true });
-      plat(0, zEdge - 13.5, 11.5, 9, -1.4, 0x54c8ff, { water: true });
-      addSpinner(0, zEdge - 13.5, -1.4, 1.6);
-      addBumperBall(-4.2, zEdge - 16, -1.4); addBumperBall(4.2, zEdge - 11, -1.4);
-      zEdge -= 18;
-      plat(0, zEdge - 1.8, 11, 3.6, -0.7, 0xffd23f);
-      plat(0, zEdge - 5.2, 12, 3.4, 0, 0xf2f4f8);
-      zEdge -= 6.9;
+      if (firstSlideZ == null) firstSlideZ = zEdge;
+      // Real water slide: three continuous sloped decks getting steeper and
+      // steeper, side walls, a splash pool at the bottom, steps back up.
+      const segs = [{ len: 8, drop: 0.6 }, { len: 8, drop: 1.0 }, { len: 8, drop: 1.3 }];
+      const slideCols = [0x2f9df4, 0x54c8ff, 0x1f8fe0];
+      let h = -0.1;
+      segs.forEach((sg, si) => {
+        const cz2 = zEdge - sg.len / 2;
+        plat(0, cz2, 11.5, sg.len, h, slideCols[si % 3], { water: true, slopeTo: h - sg.drop, thick: 1.1 });
+        const ang = Math.atan2(sg.drop, sg.len);
+        const midH = h - sg.drop / 2;
+        for (const s of [-1, 1]) {
+          const wall = new THREE.Mesh(boxGeo, mat(0xf2f4f8, { rough: 0.5 }));
+          wall.scale.set(0.5, 0.85, sg.len + 0.4);
+          wall.position.set(s * 5.95, midH + 0.38, cz2);
+          wall.rotation.x = -ang; wall.castShadow = true; courseGroup.add(wall);
+          const cap = new THREE.Mesh(boxGeo, mat(0xe8344b, { rough: 0.5 }));
+          cap.scale.set(0.62, 0.18, sg.len + 0.4);
+          cap.position.set(s * 5.95, midH + 0.86, cz2);
+          cap.rotation.x = -ang; courseGroup.add(cap);
+        }
+        if (si < 2) addSlidePole(cz2 - sg.len / 2, h - sg.drop);
+        if (si === 2) addSlidePole(cz2 - sg.len * 0.55, h - sg.drop * 0.55);
+        h -= sg.drop; zEdge -= sg.len;
+      });
+      const botTop = h; // splash-pool level
+      plat(0, zEdge - 3, 13, 6, botTop, 0x1f8fe0, { water: true });
+      addSpinner((rand() - 0.5) * 3, zEdge - 3, botTop, 1.5 + rand() * 0.5);
+      addBumperBall(-5.2, zEdge - 5.2, botTop); addBumperBall(5.2, zEdge - 0.8, botTop);
+      zEdge -= 6;
+      plat(0, zEdge - 1.7, 11.5, 3.4, botTop + 0.97, 0xffd23f);
+      plat(0, zEdge - 5.1, 12, 3.4, botTop + 1.93, 0xff8c42);
+      plat(0, zEdge - 9.3, 12.5, 5, 0, 0xf2f4f8);
+      zEdge -= 11.8;
     },
     gauntlet() {
       // Extreme combo deck: spinner + rolling ball + hammer + bumpers all at once.
       entry();
       const cz2 = zEdge - 11;
       plat(0, cz2, 13.5, 22, 0);
-      addSpinner(0, cz2 + 5, 0, 2.2);
+      addSpinner((rand() - 0.5) * 3, cz2 + 5, 0, (2.0 + rand() * 0.8) * (rand() < 0.5 ? -1 : 1));
       addRollingBall(0, cz2 - 1, 0, 5, 1.5, 0.95);
       addHammer(0, cz2 - 6.5, 0, rand() * 6);
       addBumperBall(-5.6, cz2 - 9.5, 0); addBumperBall(5.6, cz2 + 9.5, 0);
@@ -820,7 +882,9 @@ function buildCourse(roundIdx, courseIdx = 0) {
     },
   };
 
-  for (const s of C.sections.concat(C.extra || [])) { sections[s](); }
+  const orderAll = C.sections.concat(C.extra || []);
+  for (let i = orderAll.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); const t = orderAll[i]; orderAll[i] = orderAll[j]; orderAll[j] = t; }
+  for (const s of orderAll) { sections[s](); }
 
   // Finish runway + finish platform + arch
   plat(0, zEdge - 5, 14, 10, 0, 0xf2f4f8);
@@ -873,7 +937,7 @@ function buildCourse(roundIdx, courseIdx = 0) {
     cannon.rotation.z = s * -0.5; cannon.castShadow = true; courseGroup.add(cannon);
   }
 
-  course = { plats, spinners, hammers, bumpers, fans, rolling, balloons, finishZ, checkpoints, startZ: 12, diffMult, courseName: C.name, courseIdx };
+  course = { plats, spinners, hammers, bumpers, fans, rolling, balloons, poles, finishZ, checkpoints, startZ: 12, diffMult, courseName: C.name, courseIdx, firstSlideZ };
   return course;
 }
 
@@ -927,6 +991,13 @@ function stepDust(dt) {
 
 /* ============================== Physics ============================== */
 const GRAV = 32;
+// Height of a platform's walking surface at a given z (sloped platforms vary along z;
+// `top` is the height at the near/entry edge, slopeTo the height at the far edge).
+function topAtPlat(pl, z) {
+  if (pl.slopeTo == null) return pl.top;
+  const t = THREE.MathUtils.clamp(((pl.z + pl.d / 2) - z) / pl.d, 0, 1);
+  return pl.top + (pl.slopeTo - pl.top) * t;
+}
 function stepPlayer(p, desired, speed, dt, wantJump, wantDive) {
   const pos = p.group.position;
   // Carry by moving platform we stood on last frame
@@ -946,9 +1017,10 @@ function stepPlayer(p, desired, speed, dt, wantJump, wantDive) {
     p.vel.x += (0 - p.vel.x) * Math.min(1, 2.2 * dt);
     p.vel.z += (0 - p.vel.z) * Math.min(1, 2.2 * dt);
   } else if (p.diveT > 0) {
-    // diving: keep burst velocity, mild steering
-    p.vel.x += (desired.x * speed * 0.55 - p.vel.x) * Math.min(1, 3 * dt);
-    p.vel.z += (desired.z * speed * 0.55 - p.vel.z) * Math.min(1, 3 * dt);
+    // diving: keep burst velocity, mild steering — on water you skim fast and far
+    const diveMul = onWater ? 1.7 : 0.55;
+    p.vel.x += (desired.x * speed * diveMul - p.vel.x) * Math.min(1, 3 * dt);
+    p.vel.z += (desired.z * speed * diveMul - p.vel.z) * Math.min(1, 3 * dt);
   } else {
     p.vel.x += (desired.x * speed * spdMul - p.vel.x) * k;
     p.vel.z += (desired.z * speed * spdMul - p.vel.z) * k;
@@ -966,6 +1038,15 @@ function stepPlayer(p, desired, speed, dt, wantJump, wantDive) {
     if (p.isPlayer) sfx.jump();
   }
   p.diveT = Math.max(0, p.diveT - dt);
+  // Sliding downhill on a sloped (water-slide) deck: gravity pulls you down-slope,
+  // and a dive stays locked-in while you slide so you keep skimming faster.
+  if (p.grounded && prevGround && prevGround.slopeTo != null) {
+    const grad = (prevGround.top - prevGround.slopeTo) / prevGround.d; // >0 descends toward -z
+    p.vel.z -= (30 * grad + (p.diveT > 0 ? 12 * grad : 0)) * dt;
+  }
+  if (p.grounded && prevGround && prevGround.water && p.diveT > 0) {
+    p.diveT = Math.max(p.diveT, 0.3); // stay diving while sliding on water
+  }
 
   // Fan zones push
   for (const f of course.fans) {
@@ -980,17 +1061,21 @@ function stepPlayer(p, desired, speed, dt, wantJump, wantDive) {
   pos.addScaledVector(p.vel, dt);
 
   // Ground / landing / side collision
-  let landed = null;
+  let landed = null, landedTop = -Infinity;
+  const wasGroundedPrev = p.grounded;
   if (p.vel.y <= 0.5) {
     for (const pl of course.plats) {
       if (Math.abs(pos.x - pl.x) > pl.w / 2 + p.radius * 0.55) continue;
       if (Math.abs(pos.z - pl.z) > pl.d / 2 + p.radius * 0.55) continue;
-      const top = pl.top;
+      const top = topAtPlat(pl, pos.z);
       if (prevY >= top - 0.05 && pos.y <= top + 0.02) {
-        if (!landed || top > landed.top) landed = pl;
+        if (top > landedTop) { landed = pl; landedTop = top; }
+      } else if (pl.slopeTo != null && wasGroundedPrev && prevY >= top - 0.55 && pos.y <= top + 0.45) {
+        // ground-snap while running down a slope so you hug the surface
+        if (top > landedTop) { landed = pl; landedTop = top; }
       } else if (pos.y < top - 0.02 && pos.y > top - 0.62 && prevY >= top - 0.7) {
         // step-up assist (stairs)
-        if (!landed || top > landed.top) landed = pl;
+        if (top > landedTop) { landed = pl; landedTop = top; }
       }
     }
   }
@@ -998,13 +1083,13 @@ function stepPlayer(p, desired, speed, dt, wantJump, wantDive) {
   p.grounded = false; p.groundPlat = null;
   if (landed) {
     const impact = -p.vel.y;
-    pos.y = landed.top;
+    pos.y = landedTop;
     if (impact > 13 && p.diveT <= 0) { p.stun = Math.max(p.stun, 0.45); if (p.isPlayer) sfx.hit(); }
     p.vel.y = 0; p.grounded = true; p.groundPlat = landed;
     if (!wasGrounded && impact > 4) {
       p.squash = Math.min(0.35, impact * 0.018);
       const nearMe = p.isPlayer || (me() && p.group.position.distanceTo(me().group.position) < 16);
-      if (nearMe) spawnDust(pos, impact > 10 ? 7 : 3, 2.4, 1.2, 0xffffff, 0.8);
+      if (nearMe) spawnDust(pos, landed.water && impact > 7 ? 10 : impact > 10 ? 7 : 3, 2.4, landed.water ? 2.2 : 1.2, landed.water ? 0x9fd4ff : 0xffffff, 0.8);
       if (p.isPlayer && impact > 12) addShake(0.35);
     }
     if (landed.pad && p.padCd <= 0) {
@@ -1018,7 +1103,7 @@ function stepPlayer(p, desired, speed, dt, wantJump, wantDive) {
       const dx = pos.x - pl.x, dz = pos.z - pl.z;
       const ox = pl.w / 2 + p.radius - Math.abs(dx);
       const oz = pl.d / 2 + p.radius - Math.abs(dz);
-      if (ox > 0 && oz > 0 && pos.y < pl.top - 0.5 && pos.y + p.height > pl.bottom) {
+      if (ox > 0 && oz > 0 && pos.y < topAtPlat(pl, pos.z) - 0.5 && pos.y + p.height > pl.bottom) {
         if (ox < oz) { pos.x += (dx >= 0 ? ox : -ox); p.vel.x = 0; }
         else { pos.z += (dz >= 0 ? oz : -oz); p.vel.z = 0; }
       }
@@ -1080,6 +1165,19 @@ function interactObstacles(p, dt) {
         p.stun = Math.max(p.stun, 0.5); p.spinCd = 0.7; p.grounded = false;
         if (p.isPlayer) { sfx.hit(); addShake(0.5); toast('💥 Swept away!'); }
       }
+    }
+  }
+  // Water-slide poles sweeping side to side — jump over them or get knocked back uphill
+  for (const pole of (course.poles || [])) {
+    if (Math.abs(pos.z - pole.z) > 0.6) continue;
+    if (Math.abs(pos.x - pole.x) > 4.8) continue;
+    if (pos.y < pole.y + 0.45 && pos.y > pole.y - 1.5 && p.bumpCd <= 0) {
+      p.vel.z = Math.abs(p.vel.z) * 0.2 + 7;
+      p.vel.x += pos.x >= pole.x ? 3 : -3;
+      p.vel.y = Math.max(p.vel.y, 5);
+      p.stun = Math.max(p.stun, 0.4); p.bumpCd = 0.7; p.grounded = false;
+      spawnDust(pos, 6, 2.4, 2.2, 0x9fd4ff, 0.7);
+      if (p.isPlayer) { sfx.hit(); addShake(0.4); toast('🚧 Clipped by a pole — jump over it!'); }
     }
   }
   // Hammers
@@ -1225,6 +1323,11 @@ function botInput(p, dt) {
     // Hop sweepers/balls sometimes
     for (const s of course.spinners) {
       if (Math.abs(s.z - (pos.z - 2.2)) < 1.4 && Math.abs(s.x - pos.x) < 4 && Math.random() < p.skill * 0.5) wantJump = true;
+    }
+    // Jump the water-slide poles instead of looping into them forever
+    for (const pole of (course.poles || [])) {
+      const dzp = pos.z - pole.z;
+      if (dzp > 0 && dzp < 3.2 && Math.abs(pos.x - pole.x) < 5 && p.diveT <= 0 && Math.random() < 0.75 + p.skill * 0.25) wantJump = true;
     }
     if (wantJump) p.aiJumpCd = 0.5 + Math.random() * 0.5;
   }
@@ -1471,7 +1574,9 @@ function endRound(kind) {
     if (isFinal && me() === champion) { coins += 200; gems += 10; trophies += 1; me().crown.visible = true; }
     else if (isFinal && playerIn) { gems += 3; }
     save.coins += coins; save.gems += gems; save.trophies += trophies; persist(); refreshCurrency();
-    rewardTxt = `+${coins} 🪙` + (gems ? ` · +${gems} 💎` : '') + (trophies ? ` · +${trophies} 🏆` : '');
+    rewardTxt = `+${coins} 🪙` + (gems ? ` · +${gems} 💎` : '') +
+      (trophies ? ` · 🏆 +${trophies} TROPH${trophies === 1 ? 'Y' : 'IES'}!` : ' · 🏆 0 trophies') +
+      ` · Total 🏆 ${save.trophies}`;
     if (isFinal && me() === champion) sfx.win();
     else if (playerIn) sfx.qualify();
     else sfx.lose();
@@ -1698,6 +1803,10 @@ function updateCourse(dt) {
     b.mesh.position.x = b.x;
     b.mesh.rotation.z -= (b.x - b.prevX) / b.r;
     b.prevX = b.x;
+  }
+  for (const pole of (course.poles || [])) {
+    pole.x = Math.sin(t * pole.speed + pole.phase) * pole.amp;
+    pole.mesh.position.x = pole.x;
   }
 }
 
@@ -2030,11 +2139,18 @@ window.__stumbleReady = true;
 window.__stumbleDebug = () => ({
   state, roundIdx, raceTime: +raceTime.toFixed(1), finishCount, parts: participants.length, qual: ROUNDS[roundIdx].qual, ff: ffActive,
   me: me() ? { z: +me().group.position.z.toFixed(1), y: +me().group.position.y.toFixed(1), place: me().place, finished: me().finished, cp: me().cpIdx, diveT: +me().diveT.toFixed(2), grounded: me().grounded } : null,
-  course: course ? course.courseName : null, lastCourseIdx, bagLeft: courseBag.length,
+  course: course ? course.courseName : null, lastCourseIdx, bagLeft: courseBag.length, slideZ: course ? course.firstSlideZ : null,
+  speeds: participants.map(p => +p.speed.toFixed(2)).sort((a, b) => b - a),
   leader: participants.length ? (() => { const r = rankList(); return r[0] ? { name: r[0].name, z: +r[0].group.position.z.toFixed(1), place: r[0].place } : null; })() : null,
   finished: finishers.map(p => p.name),
   finishZ: course ? course.finishZ : null,
 });
+window.__stumblePlayCourse = idx => {
+  createPlayers();
+  participants = players.slice();
+  roundIdx = 0;
+  startRound(0, idx);
+};
 window.__stumbleTeleport = z2 => {
   const p = me(); if (!p) return;
   p.group.position.set(0, 0.5, z2);
