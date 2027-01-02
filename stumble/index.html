@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>Stumble Royale — Bean Race</title>
-<meta name="description" content="Race 31 rival beans through spinning sweepers, bumper balls and fan corridors. Qualify, survive three rounds, and take the crown!">
+<meta name="description" content="Race 24 rival beans through spinning sweepers, bumper balls and fan corridors. Qualify, survive three rounds, and take the crown!">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🫘</text></svg>">
 <link rel="stylesheet" href="style.css">
 <script type="importmap">
@@ -20,7 +20,7 @@
   <div class="pill hud-top-left">
     <span>🏆 <b id="hud-place">—</b></span>
     <span class="sep"></span>
-    <span>👑 <b id="hud-qual">0/16</b> <small>qualified</small></span>
+    <span>👑 <b id="hud-qual">0/15</b> <small>qualified</small></span>
   </div>
   <div class="pill hud-top-center">
     <span id="hud-round">ROUND 1</span>
@@ -33,7 +33,7 @@
   <div id="progress-wrap"><div id="progress-bar"></div><span id="progress-flag">🏁</span></div>
   <div id="position-banner" hidden></div>
   <div id="feed"></div>
-  <div class="hint-bar">WASD / Arrows — move · <b>Space</b> jump · <b>Shift</b> dive · <b>F</b> shove · Drag mouse — camera · <b>1</b> emote</div>
+  <div class="hint-bar">WASD / Arrows — move · <b>Space</b> jump (press again mid-air to dive!) · <b>Shift</b> dive · <b>F</b> shove · Drag mouse — camera · <b>1</b> emote</div>
 </div>
 
 <!-- Touch controls -->
@@ -53,7 +53,7 @@
 <!-- LOBBY -->
 <section id="lobby">
   <div class="lobby-top panel">
-    <div class="brand"><span class="bean-logo"></span><div><b>STUMBLE<br>ROYALE</b><small>32-BEAN RACE</small></div></div>
+    <div class="brand"><span class="bean-logo"></span><div><b>STUMBLE<br>ROYALE</b><small>25-BEAN RACE</small></div></div>
     <div class="currency">
       <span class="pill">🪙 <b id="cur-coins">0</b></span>
       <span class="pill">💎 <b id="cur-gems">0</b></span>
@@ -69,9 +69,9 @@
       <p class="tiny" id="skin-note">Win races to earn coins, gems &amp; trophies.</p>
     </div>
     <div class="play-box">
-      <div class="mode-pill">👥 32 PLAYERS · 3 ROUNDS · 1 CROWN</div>
+      <div class="mode-pill">👥 25 PLAYERS · 3 ROUNDS · 1 CROWN</div>
       <button id="btn-play" class="big-play">PLAY!</button>
-      <div class="mode-sub">Race 1 → Qualify 16 · Race 2 → Qualify 8 · Final → Winner 👑</div>
+      <div class="mode-sub">25 race → 15 qualify · 15 race → 5 qualify · Final → 1 winner 👑</div>
     </div>
     <div class="panel howto">
       <h3>How to play</h3>
@@ -79,7 +79,10 @@
         <li>🏃 Run, jump (<b>Space</b>) and dive (<b>Shift</b>)</li>
         <li>🌀 Dodge sweepers, hammers &amp; bumper balls</li>
         <li>🛷 Dive to slide far and recover from falls</li>
-        <li>🏁 Be in the top 16 / 8 to qualify for the next round</li>
+        <li>🏁 Be in the top 15, then top 5, to reach the final</li>
+        <li>🎭 Collect costumes — pirates, robots, dinos, heroes &amp; more</li>
+        <li>🗺️ Pick 1 of 15 courses each round — water slides to nightmare tracks</li>
+        <li>🤸 Press Space twice — jump, then dive through the air!</li>
         <li>👑 Win the final race to take the crown</li>
       </ul>
       <p class="tiny">Fall off? You respawn at the last checkpoint.</p>
@@ -87,7 +90,7 @@
   </div>
 
   <div class="lobby-bottom">
-    <span class="pill">Version <span id="version">0.36.0</span></span>
+    <span class="pill">Version <span id="version">0.37.0</span></span>
     <span class="pill dim">Move WASD · Jump Space · Dive Shift · Camera drag</span>
   </div>
 </section>
@@ -105,6 +108,20 @@
       <button id="btn-again" class="big-play small-play alt" hidden>PLAY AGAIN</button>
       <button id="btn-lobby" class="ghost-btn">Lobby</button>
     </div>
+  </div>
+</section>
+
+<!-- Course select -->
+<section id="course-select" hidden>
+  <div class="panel course-card-wrap">
+    <h2 id="course-round-label">ROUND 1 · COLOR DASH</h2>
+    <p id="course-sub-label">25 beans · top 15 qualify</p>
+    <div id="course-grid"></div>
+    <div class="course-btns">
+      <button id="btn-course-random" class="big-play small-play alt">🎲 RANDOM COURSE</button>
+      <button id="btn-course-back" class="ghost-btn">Lobby</button>
+    </div>
+    <p class="tiny">Pick a course picture — easy ones are breezy, 💀 extreme ones are brutal. 💦 marks water slides!</p>
   </div>
 </section>
 

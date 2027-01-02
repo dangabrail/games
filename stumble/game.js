@@ -4,15 +4,19 @@ import * as THREE from 'three';
 
 /* ============================== Save data ============================== */
 const SAVE_KEY = 'stumble-royale-v1';
+// Costumes: each skin is a distinct outfit with its own accessories/silhouette,
+// not just a recolour. `look` selects the costume builder in buildCostume().
 const SKINS = [
-  { name: 'Classic Red', body: 0xe8344b, belly: 0xff8fa3, pants: 0x3742fa, price: 0 },
-  { name: 'Sky Blue',    body: 0x2f9df4, belly: 0xbfe6ff, pants: 0xffd23f, price: 0 },
-  { name: 'Lime',        body: 0x7bc82f, belly: 0xe2f7b0, pants: 0xe8344b, price: 100 },
-  { name: 'Grape',       body: 0x9b4dff, belly: 0xdcc2ff, pants: 0x22223a, price: 150 },
-  { name: 'Sunny',       body: 0xffb703, belly: 0xffe9a8, pants: 0x2f9df4, price: 200 },
-  { name: 'Bubblegum',   body: 0xff6ec7, belly: 0xffd1ee, pants: 0x7bc82f, price: 300 },
-  { name: 'Shadow',      body: 0x2b2d42, belly: 0x8d99ae, pants: 0xe8344b, price: 400 },
-  { name: 'Golden',      body: 0xf4c542, belly: 0xfff0b3, pants: 0x9b4dff, price: 800 },
+  { name: 'Classic Bean',  emoji: '🫘', look: 'classic',   body: 0xe8344b, belly: 0xff8fa3, pants: 0x3742fa, price: 0 },
+  { name: 'Party Animal',  emoji: '🎉', look: 'party',     body: 0xff6ec7, belly: 0xffd1ee, pants: 0x2f9df4, price: 100 },
+  { name: 'Cap Captain',   emoji: '🧢', look: 'cap',       body: 0x2f9df4, belly: 0xbfe6ff, pants: 0xffffff, price: 150 },
+  { name: 'Propeller Kid', emoji: '🚁', look: 'propeller', body: 0xffb703, belly: 0xffe9a8, pants: 0xe8344b, price: 200 },
+  { name: 'Pirate Bean',   emoji: '🏴‍☠️', look: 'pirate',    body: 0x8a5a33, belly: 0xf2ddae, pants: 0x22223a, price: 300 },
+  { name: 'Robot Bean',    emoji: '🤖', look: 'robot',     body: 0xb8c4d4, belly: 0xe8eef7, pants: 0x5b6b82, price: 400, metal: 0.85, rough: 0.32 },
+  { name: 'Dino Bean',     emoji: '🦖', look: 'dino',      body: 0x7bc82f, belly: 0xe2f7b0, pants: 0x2f9df4, price: 500 },
+  { name: 'Astro Bean',    emoji: '👨‍🚀', look: 'astro',     body: 0xf2f4f8, belly: 0xffffff, pants: 0xff8c42, price: 600 },
+  { name: 'Super Bean',    emoji: '🦸', look: 'hero',      body: 0x3742fa, belly: 0x9db4ff, pants: 0xffd23f, price: 800 },
+  { name: 'Royal Bean',    emoji: '👑', look: 'royal',     body: 0x9b4dff, belly: 0xdcc2ff, pants: 0xf4c542, price: 1200 },
 ];
 let save = { coins: 120, gems: 5, trophies: 0, skin: 0, owned: [0], name: 'You' };
 try { const s = JSON.parse(localStorage.getItem(SAVE_KEY)); if (s && typeof s === 'object') save = Object.assign(save, s); } catch (e) {}
@@ -62,6 +66,8 @@ const els = {
   rEmoji: $('result-emoji'), rTitle: $('result-title'), rSub: $('result-sub'),
   rRewards: $('result-rewards'), rList: $('result-list'),
   btnNext: $('btn-next'), btnAgain: $('btn-again'), touch: $('touch'), feed: $('feed'),
+  courseSelect: $('course-select'), courseGrid: $('course-grid'),
+  courseRoundLabel: $('course-round-label'), courseSubLabel: $('course-sub-label'),
 };
 
 function pushFeed(msg, isMe = false) {
@@ -139,15 +145,29 @@ const ballGeo = new THREE.SphereGeometry(1, 20, 14);
 const cylGeo = new THREE.CylinderGeometry(1, 1, 1, 14);
 
 const topMatCache = new Map();
-function topMaterial(color) {
-  if (topMatCache.has(color)) return topMatCache.get(color);
+function topMaterial(color, water = false) {
+  const cacheKey = color + (water ? 'w' : '');
+  if (topMatCache.has(cacheKey)) return topMatCache.get(cacheKey);
   const cv = document.createElement('canvas'); cv.width = cv.height = 128;
   const g = cv.getContext('2d');
   const base = '#' + color.toString(16).padStart(6, '0');
   g.fillStyle = base; g.fillRect(0, 0, 128, 128);
-  // subtle diagonal sheen stripes
-  g.fillStyle = 'rgba(255,255,255,0.07)';
-  for (let i = -128; i < 256; i += 32) { g.save(); g.translate(i, 0); g.rotate(0.6); g.fillRect(0, -40, 12, 220); g.restore(); }
+  if (water) {
+    // wavy slide stripes
+    g.strokeStyle = 'rgba(255,255,255,0.35)'; g.lineWidth = 5;
+    for (let row = 0; row < 4; row++) {
+      g.beginPath();
+      for (let x = 0; x <= 128; x += 8) {
+        const y = 18 + row * 32 + Math.sin(x / 14 + row) * 5;
+        if (x === 0) g.moveTo(x, y); else g.lineTo(x, y);
+      }
+      g.stroke();
+    }
+  } else {
+    // subtle diagonal sheen stripes
+    g.fillStyle = 'rgba(255,255,255,0.07)';
+    for (let i = -128; i < 256; i += 32) { g.save(); g.translate(i, 0); g.rotate(0.6); g.fillRect(0, -40, 12, 220); g.restore(); }
+  }
   // speckles for a lightly textured toy-plastic feel
   g.fillStyle = 'rgba(0,0,0,0.05)';
   for (let i = 0; i < 60; i++) g.fillRect(Math.random() * 128, Math.random() * 128, 2, 2);
@@ -156,8 +176,8 @@ function topMaterial(color) {
   g.strokeStyle = 'rgba(0,0,0,0.12)'; g.lineWidth = 2; g.strokeRect(11, 11, 106, 106);
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
-  const m = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.62 });
-  topMatCache.set(color, m);
+  const m = new THREE.MeshStandardMaterial({ map: tex, roughness: water ? 0.25 : 0.62 });
+  topMatCache.set(cacheKey, m);
   return m;
 }
 function sideMaterial(color) {
@@ -275,12 +295,130 @@ function buildHat(type, colorA, colorB) {
   hat.userData.spin = spin;
   return hat;
 }
-const SKIN_HATS = [0, 2, 1, 3, 0, 1, 2, 3];
+// Builds the distinct outfit/accessories for a costume look.
+// Returns { group, spin, cape } — spin = propeller blades, cape = fluttering pivot.
+function buildCostume(look, cols) {
+  const g = new THREE.Group();
+  let spin = null, cape = null;
+  const std = (c, r = 0.6) => new THREE.MeshStandardMaterial({ color: c, roughness: r });
+  if (look === 'party') {
+    g.add(buildHat(1, cols.pants, cols.body));
+    // Bowtie
+    for (const s of [-1, 1]) {
+      const wing = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.26, 10), std(cols.pants));
+      wing.rotation.z = s * Math.PI / 2; wing.position.set(s * 0.13, 1.0, 0.44); g.add(wing);
+    }
+    const knot = new THREE.Mesh(ballGeo, std(0xffffff)); knot.scale.setScalar(0.07); knot.position.set(0, 1.0, 0.46); g.add(knot);
+  } else if (look === 'cap') {
+    g.add(buildHat(2, cols.pants, cols.body));
+    const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.1, 10, 20), std(cols.body));
+    scarf.rotation.x = Math.PI / 2; scarf.position.y = 1.34; scarf.scale.set(1, 1, 0.7); g.add(scarf);
+  } else if (look === 'propeller') {
+    const h = buildHat(3, cols.pants, cols.body); g.add(h); spin = h.userData.spin;
+    const pack = new THREE.Mesh(boxGeo, std(cols.pants));
+    pack.scale.set(0.56, 0.72, 0.26); pack.position.set(0, 1.0, -0.5); pack.castShadow = true; g.add(pack);
+    const pocket = new THREE.Mesh(boxGeo, std(0xffffff));
+    pocket.scale.set(0.36, 0.3, 0.06); pocket.position.set(0, 0.92, -0.65); g.add(pocket);
+  } else if (look === 'pirate') {
+    const bandana = new THREE.Mesh(new THREE.SphereGeometry(0.40, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), std(0xe8344b, 0.7));
+    bandana.scale.set(1.15, 0.75, 1.15); bandana.position.y = 1.38; bandana.rotation.z = 0.18; bandana.castShadow = true; g.add(bandana);
+    const knot = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.34, 8), std(0xe8344b, 0.7));
+    knot.position.set(0.42, 1.42, -0.18); knot.rotation.z = -0.9; g.add(knot);
+    // Eyepatch over the right eye + gold earring
+    const patch = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.04, 16), std(0x181824, 0.4));
+    patch.rotation.x = Math.PI / 2 - 0.25; patch.position.set(0.17, 1.22, 0.46); g.add(patch);
+    const strap = new THREE.Mesh(boxGeo, std(0x181824, 0.4));
+    strap.scale.set(0.62, 0.05, 0.03); strap.position.set(0, 1.36, 0.42); strap.rotation.z = 0.5; g.add(strap);
+    const earring = new THREE.Mesh(new THREE.TorusGeometry(0.07, 0.025, 8, 16), new THREE.MeshStandardMaterial({ color: 0xffc400, metalness: 0.8, roughness: 0.3 }));
+    earring.position.set(-0.46, 1.08, 0.05); g.add(earring);
+  } else if (look === 'robot') {
+    const chrome = new THREE.MeshStandardMaterial({ color: 0xd7e0ec, metalness: 0.9, roughness: 0.25 });
+    const dark = new THREE.MeshStandardMaterial({ color: 0x232838, metalness: 0.6, roughness: 0.4 });
+    // Antenna with glowing tip
+    const rod = new THREE.Mesh(cylGeo, chrome); rod.scale.set(0.045, 0.4, 0.045); rod.position.y = 1.66; g.add(rod);
+    const tip = new THREE.Mesh(ballGeo, new THREE.MeshBasicMaterial({ color: 0xff5d73 }));
+    tip.scale.setScalar(0.1); tip.position.y = 1.9; g.add(tip);
+    // Ear discs
+    for (const s of [-1, 1]) {
+      const ear = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.1, 14), chrome);
+      ear.rotation.z = Math.PI / 2; ear.position.set(s * 0.48, 1.2, 0); g.add(ear);
+    }
+    // Visor with glowing eyes (covers the bean eyes)
+    const visor = new THREE.Mesh(boxGeo, dark);
+    visor.scale.set(0.58, 0.24, 0.08); visor.position.set(0, 1.2, 0.43); g.add(visor);
+    for (const s of [-1, 1]) {
+      const eyeGlow = new THREE.Mesh(ballGeo, new THREE.MeshBasicMaterial({ color: 0x54f0ff }));
+      eyeGlow.scale.set(0.07, 0.045, 0.02); eyeGlow.position.set(s * 0.15, 1.2, 0.48); g.add(eyeGlow);
+    }
+    // Chest panel with buttons
+    const panel = new THREE.Mesh(boxGeo, dark);
+    panel.scale.set(0.42, 0.34, 0.06); panel.position.set(0, 0.82, 0.42); g.add(panel);
+    [0xff5d73, 0x3ddc5a, 0xffd23f].forEach((c, i) => {
+      const b = new THREE.Mesh(ballGeo, new THREE.MeshBasicMaterial({ color: c }));
+      b.scale.setScalar(0.045); b.position.set((i - 1) * 0.13, 0.84, 0.46); g.add(b);
+    });
+  } else if (look === 'dino') {
+    const spikeMat = std(cols.pants, 0.5);
+    const spikes = [
+      [0, 1.42, -0.16, -0.35, 1.0], [0, 1.22, -0.38, -0.8, 0.9],
+      [0, 0.96, -0.46, -1.1, 0.8], [0, 0.70, -0.44, -1.35, 0.65],
+    ];
+    for (const [sx, sy, sz, rx, sc] of spikes) {
+      const sp = new THREE.Mesh(new THREE.ConeGeometry(0.11 * sc, 0.34 * sc, 8), spikeMat);
+      sp.position.set(sx, sy, sz); sp.rotation.x = rx; sp.castShadow = true; g.add(sp);
+    }
+    const tail = new THREE.Mesh(new THREE.ConeGeometry(0.17, 0.6, 10), std(cols.body, 0.55));
+    tail.position.set(0, 0.30, -0.52); tail.rotation.x = 1.95; g.add(tail);
+  } else if (look === 'astro') {
+    const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.64, 20, 14),
+      new THREE.MeshStandardMaterial({ color: 0xbfe6ff, transparent: true, opacity: 0.28, roughness: 0.08, depthWrite: false }));
+    helmet.position.y = 1.02; g.add(helmet);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.07, 10, 24), std(0xff8c42, 0.4));
+    rim.rotation.x = Math.PI / 2; rim.position.y = 0.52; g.add(rim);
+    const pack = new THREE.Mesh(boxGeo, std(0xdfe6f2, 0.45));
+    pack.scale.set(0.58, 0.74, 0.28); pack.position.set(0, 1.02, -0.52); pack.castShadow = true; g.add(pack);
+    for (const s of [-1, 1]) {
+      const tank = new THREE.Mesh(cylGeo, std(0x9fb4cc, 0.35));
+      tank.scale.set(0.09, 0.5, 0.09); tank.position.set(s * 0.16, 1.08, -0.68); g.add(tank);
+    }
+    const chest = new THREE.Mesh(boxGeo, std(0x3742fa, 0.5));
+    chest.scale.set(0.34, 0.26, 0.06); chest.position.set(0, 0.92, 0.44); g.add(chest);
+  } else if (look === 'hero') {
+    // Cape on a shoulder pivot so it can flutter
+    cape = new THREE.Group(); cape.position.set(0, 1.38, -0.40);
+    const capeMesh = new THREE.Mesh(boxGeo, std(0xe8344b, 0.65));
+    capeMesh.scale.set(0.8, 1.05, 0.05); capeMesh.position.set(0, -0.5, -0.06); capeMesh.castShadow = true; cape.add(capeMesh);
+    const emblem = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.22, 4), std(0xffd23f, 0.4));
+    emblem.rotation.x = Math.PI; emblem.rotation.y = Math.PI / 4; emblem.position.set(0, 1.05, 0.46); emblem.scale.set(1, 1, 0.4); g.add(emblem);
+    g.add(cape);
+    // Mask with white eye lenses
+    const mask = new THREE.Mesh(boxGeo, std(0x181824, 0.5));
+    mask.scale.set(0.56, 0.2, 0.07); mask.position.set(0, 1.21, 0.43); g.add(mask);
+    for (const s of [-1, 1]) {
+      const lens = new THREE.Mesh(ballGeo, new THREE.MeshBasicMaterial({ color: 0xffffff }));
+      lens.scale.set(0.09, 0.055, 0.02); lens.position.set(s * 0.16, 1.21, 0.475); g.add(lens);
+    }
+  } else if (look === 'royal') {
+    const gold = new THREE.MeshStandardMaterial({ color: 0xffc400, metalness: 0.75, roughness: 0.25 });
+    const band = new THREE.Mesh(cylGeo, gold); band.scale.set(0.30, 0.16, 0.30); band.position.y = 1.52; band.castShadow = true; g.add(band);
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2;
+      const spike = new THREE.Mesh(new THREE.ConeGeometry(0.085, 0.26, 6), gold);
+      spike.position.set(Math.cos(a) * 0.24, 1.70, Math.sin(a) * 0.24); g.add(spike);
+      const gemC = [0xe8344b, 0x2f9df4, 0x3ddc5a, 0xff6ec7, 0xffd23f][i];
+      const gem = new THREE.Mesh(ballGeo, new THREE.MeshBasicMaterial({ color: gemC }));
+      gem.scale.setScalar(0.055); gem.position.set(Math.cos(a) * 0.30, 1.52, Math.sin(a) * 0.30); g.add(gem);
+    }
+    const collar = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.11, 10, 22), std(0xffffff, 0.9));
+    collar.rotation.x = Math.PI / 2; collar.position.y = 1.30; collar.scale.set(1, 1, 0.65); g.add(collar);
+  }
+  return { group: g, spin, cape };
+}
 
 function buildBean(def) {
   const group = new THREE.Group();
   const inner = new THREE.Group(); group.add(inner);
-  const bodyMat = new THREE.MeshStandardMaterial({ color: def.body, roughness: 0.55 });
+  const bodyMat = new THREE.MeshStandardMaterial({ color: def.body, roughness: def.rough ?? 0.55, metalness: def.metal ?? 0 });
   const bellyMat = new THREE.MeshStandardMaterial({ color: def.belly, roughness: 0.6 });
   const pantsMat = new THREE.MeshStandardMaterial({ color: def.pants, roughness: 0.7 });
 
@@ -324,8 +462,8 @@ function buildBean(def) {
     footG.position.set(sx * 0.23, 0.13, 0.04);
     inner.add(footG); feet.push(footG);
   }
-  const hat = buildHat(def.hat || 0, def.pants, def.body);
-  inner.add(hat);
+  const costume = buildCostume(def.look || 'classic', { body: def.body, pants: def.pants, belly: def.belly });
+  inner.add(costume.group);
   // Crown (shown when champion)
   const crown = new THREE.Group();
   const gold = new THREE.MeshStandardMaterial({ color: 0xffc400, roughness: 0.25, metalness: 0.7 });
@@ -340,7 +478,7 @@ function buildBean(def) {
   crown.position.y = 1.62; crown.visible = false; inner.add(crown);
 
   group.add(nameSprite(def.name, !!def.isPlayer));
-  return { group, inner, bodyMat, bellyMat, pantsMat, arms, feet, crown, hat, hatSpin: hat.userData.spin };
+  return { group, inner, bodyMat, bellyMat, pantsMat, arms, feet, crown, costumeG: costume.group, hatSpin: costume.spin, cape: costume.cape };
 }
 
 function makePlayer(i, def) {
@@ -349,13 +487,13 @@ function makePlayer(i, def) {
   return {
     idx: i, isPlayer: !!def.isPlayer, name: def.name,
     group: b.group, inner: b.inner, mats: { body: b.bodyMat, belly: b.bellyMat, pants: b.pantsMat },
-    arms: b.arms, feet: b.feet, crown: b.crown, hat: b.hat, hatSpin: b.hatSpin,
+    arms: b.arms, feet: b.feet, crown: b.crown, costumeG: b.costumeG, hatSpin: b.hatSpin, cape: b.cape,
     vel: new THREE.Vector3(), radius: 0.45, height: 1.55,
     grounded: false, groundPlat: null, facing: Math.PI,
     runPhase: Math.random() * 6, idlePhase: Math.random() * 6,
     lane: (Math.random() - 0.5) * 10, laneTimer: Math.random() * 3,
-    skill: def.isPlayer ? 1 : 0.25 + Math.random() * 0.65,
-    speed: def.isPlayer ? 8.4 : 6.6 + Math.random() * 1.9,
+    skill: def.isPlayer ? 1 : 0.4 + Math.random() * 0.55,
+    speed: def.isPlayer ? 8.4 : 6.9 + Math.random() * 1.9,
     cpIdx: 0, respawn: new THREE.Vector3(),
     finished: false, place: 0, stun: 0, spinCd: 0, bumpCd: 0, padCd: 0, diveT: 0, diveDir: new THREE.Vector3(),
     emoteT: 0, emoteType: 0, squash: 0, active: true, jumpHeld: false,
@@ -368,12 +506,14 @@ function createPlayers() {
   for (const p of players) scene.remove(p.group);
   players = [];
   const mySkin = SKINS[save.skin] || SKINS[0];
-  players.push(makePlayer(0, { name: save.name || 'You', isPlayer: true, body: mySkin.body, belly: mySkin.belly, pants: mySkin.pants, hat: SKIN_HATS[save.skin] || 0 }));
-  for (let i = 0; i < 31; i++) {
+  players.push(makePlayer(0, { name: save.name || 'You', isPlayer: true, body: mySkin.body, belly: mySkin.belly, pants: mySkin.pants, look: mySkin.look, metal: mySkin.metal, rough: mySkin.rough }));
+  for (let i = 0; i < TOTAL_PLAYERS - 1; i++) {
     const c = BOT_COLORS[Math.floor(Math.random() * BOT_COLORS.length)];
-    const hr = Math.random();
-    const hat = hr < 0.45 ? 0 : hr < 0.65 ? 1 : hr < 0.83 ? 2 : 3;
-    players.push(makePlayer(i + 1, { name: BOT_NAMES[i % BOT_NAMES.length], body: c, belly: 0xffffff, pants: 0x22223a, hat }));
+    // Random distinct costume per bot (classic is most common)
+    const ci = Math.random() < 0.3 ? 0 : Math.floor(Math.random() * SKINS.length);
+    const cs = SKINS[ci];
+    const pantsC = BOT_COLORS[Math.floor(Math.random() * BOT_COLORS.length)];
+    players.push(makePlayer(i + 1, { name: BOT_NAMES[i % BOT_NAMES.length], body: c, belly: 0xffffff, pants: Math.random() < 0.5 ? cs.pants : pantsC, look: cs.look, metal: cs.metal, rough: cs.rough }));
     const p = players[players.length - 1];
     p.mats.belly.color.setHSL(Math.random(), 0.4, 0.82);
   }
@@ -381,29 +521,53 @@ function createPlayers() {
 const me = () => players[0];
 
 /* ============================== Course building ============================== */
+// Format: 25 beans race -> top 15 qualify -> 5 race -> top 5 qualify -> final, 1 winner takes the crown.
 const ROUNDS = [
-  { name: 'ROUND 1 · COLOR DASH', qual: 16, limit: 150, palette: [0xff5d73, 0x2f9df4, 0xffd23f, 0x7bc82f, 0x9b4dff, 0xff8c42], seed: 1234 },
-  { name: 'ROUND 2 · BUMPER BAY', qual: 8, limit: 140, palette: [0x2ed3b7, 0xff6ec7, 0x3f6dff, 0xffb703, 0x7bc82f, 0xe8344b], seed: 987 },
+  { name: 'ROUND 1 · COLOR DASH', qual: 15, limit: 150, palette: [0xff5d73, 0x2f9df4, 0xffd23f, 0x7bc82f, 0x9b4dff, 0xff8c42], seed: 1234 },
+  { name: 'ROUND 2 · BUMPER BAY', qual: 5, limit: 140, palette: [0x2ed3b7, 0xff6ec7, 0x3f6dff, 0xffb703, 0x7bc82f, 0xe8344b], seed: 987 },
   { name: 'FINAL · CROWN CLIMB', qual: 1, limit: 120, palette: [0x9b4dff, 0xe8344b, 0xffb703, 0x2f9df4, 0xff6ec7, 0x22223a], seed: 555 },
 ];
+const TOTAL_PLAYERS = 25;
+
+// 15 pickable courses. difficulty 1 (easy) .. 5 (extreme) also speeds up sweepers,
+// hammers, rolling balls and fans. Sections named after builders in buildCourse().
+const COURSES = [
+  { name: 'Sunny Dash',       emoji: '☀️', difficulty: 1, seed: 101, palette: [0xffd23f, 0xff8c42, 0xff5d73, 0x7bc82f], sections: ['stones', 'spinnerBridge', 'bumpers', 'stairs'] },
+  { name: 'Bouncy Meadow',    emoji: '🌸', difficulty: 1, seed: 202, palette: [0x7bc82f, 0x3ddc5a, 0xffd23f, 0xff6ec7], sections: ['bumpers', 'stones', 'leap', 'spinnerBridge'] },
+  { name: 'Wobbly Beams',     emoji: '🎢', difficulty: 2, seed: 303, palette: [0x2f9df4, 0x9b4dff, 0xff6ec7, 0x2ed3b7], sections: ['beams', 'stones', 'stairs', 'bumpers'] },
+  { name: 'Splash Slide',     emoji: '💦', difficulty: 2, seed: 404, palette: [0x2f9df4, 0x54c8ff, 0x2ed3b7, 0xffd23f], sections: ['waterslide', 'stones', 'waterslide', 'bumpers'] },
+  { name: 'Fan Zone Frenzy',  emoji: '🌪️', difficulty: 2, seed: 505, palette: [0x9b4dff, 0x3f6dff, 0xff8c42, 0x7bc82f], sections: ['fans', 'spinnerBridge', 'moving', 'bumpers'] },
+  { name: 'Hammer Time',      emoji: '🔨', difficulty: 3, seed: 606, palette: [0xff8c42, 0xe8344b, 0xffd23f, 0x22223a], sections: ['hammers', 'stones', 'spinnerBridge', 'leap'] },
+  { name: 'Ferry Crossing',   emoji: '⛴️', difficulty: 3, seed: 707, palette: [0x2ed3b7, 0xffb703, 0x2f9df4, 0xff6ec7], sections: ['moving', 'beams', 'stairs', 'spinnerBridge'] },
+  { name: 'Aqua Rush',        emoji: '🌊', difficulty: 3, seed: 808, palette: [0x1f8fe0, 0x54c8ff, 0x2f9df4, 0x9b4dff], sections: ['waterslide', 'fans', 'waterslide', 'doubleSpin'] },
+  { name: 'Spin City',        emoji: '🌀', difficulty: 4, seed: 909, palette: [0xe8344b, 0xffd23f, 0x2f9df4, 0x22223a], sections: ['doubleSpin', 'bumpers', 'hammers', 'stones'] },
+  { name: 'Leap of Faith',    emoji: '🚀', difficulty: 4, seed: 111, palette: [0xffb703, 0xff5d73, 0x9b4dff, 0x7bc82f], sections: ['leap', 'moving', 'beams', 'doubleSpin'] },
+  { name: 'Tidal Wave Slide', emoji: '🏄', difficulty: 4, seed: 222, palette: [0x2f9df4, 0x2ed3b7, 0x54c8ff, 0xe8344b], sections: ['waterslide', 'bumpers', 'hammers', 'waterslide'] },
+  { name: 'Storm Speedway',   emoji: '⛈️', difficulty: 4, seed: 333, palette: [0x3f6dff, 0x22223a, 0xffd23f, 0xff6ec7], sections: ['fans', 'doubleSpin', 'leap', 'hammers'] },
+  { name: 'Nightmare Alley',  emoji: '💀', difficulty: 5, seed: 444, palette: [0x22223a, 0xe8344b, 0x9b4dff, 0xff8c42], sections: ['hammers', 'doubleSpin', 'beams', 'leap', 'bumpers'] },
+  { name: 'Tsunami Plunge',   emoji: '🌪️', difficulty: 5, seed: 555, palette: [0x1f8fe0, 0x9b4dff, 0xe8344b, 0x2ed3b7], sections: ['waterslide', 'doubleSpin', 'waterslide', 'hammers', 'leap'] },
+  { name: 'Crown Rush',       emoji: '👑', difficulty: 5, seed: 666, palette: [0xf4c542, 0xe8344b, 0x9b4dff, 0x2f9df4], sections: ['doubleSpin', 'hammers', 'fans', 'moving', 'leap'] },
+];
+const SECTION_ICONS = { stones: '🪨', spinnerBridge: '🌀', bumpers: '🎳', moving: '⛴️', beams: '🌉', fans: '🌪️', hammers: '🔨', leap: '🚀', stairs: '🪜', doubleSpin: '🌀🌀', waterslide: '💦' };
 
 let course = null; // {group, plats, spinners, hammers, bumpers, fans, finishZ, checkpoints, startZ}
 let courseGroup = null;
 
-function buildCourse(roundIdx) {
+function buildCourse(roundIdx, courseIdx = 0) {
   if (courseGroup) { scene.remove(courseGroup); }
   courseGroup = new THREE.Group(); scene.add(courseGroup);
-  const R = ROUNDS[roundIdx];
-  const rand = mulberry(R.seed + roundIdx * 37);
+  const C = COURSES[courseIdx] || COURSES[0];
+  const diffMult = 0.88 + C.difficulty * 0.09; // 0.97 (easy) .. 1.33 (extreme)
+  const rand = mulberry(C.seed);
   const plats = [], spinners = [], hammers = [], bumpers = [], fans = [], checkpoints = [], rolling = [];
-  const pal = i => R.palette[Math.abs(i) % R.palette.length];
+  const pal = i => C.palette[Math.abs(i) % C.palette.length];
   let colorI = 0;
 
   function plat(cx, cz2, w, d, top = 0, color = null, opts = {}) {
     const thick = opts.thick ?? 1.2;
     const col = color ?? pal(colorI++);
     const sm = sideMaterial(col);
-    const m = new THREE.Mesh(boxGeo, [sm, sm, topMaterial(col), sm, sm, sm]);
+    const m = new THREE.Mesh(boxGeo, [sm, sm, topMaterial(col, !!opts.water), sm, sm, sm]);
     m.scale.set(w, thick, d);
     m.position.set(cx, top - thick / 2, cz2);
     m.castShadow = true; m.receiveShadow = true;
@@ -411,7 +575,7 @@ function buildCourse(roundIdx) {
     const p = {
       mesh: m, x: cx, z: cz2, w, d, top, bottom: top - thick,
       move: opts.move || null, baseX: cx, baseZ: cz2, dx: 0, dz: 0,
-      pad: !!opts.pad, startTop: top,
+      pad: !!opts.pad, water: !!opts.water, startTop: top,
     };
     if (p.move) { p.move.phase = rand() * Math.PI * 2; }
     plats.push(p);
@@ -445,7 +609,7 @@ function buildCourse(roundIdx) {
     g.add(barG);
     g.position.set(x, top, z);
     courseGroup.add(g);
-    spinners.push({ group: g, barG, x, z, top, y: top + 0.85, len, speed: speedA, angle: rand() * 6 });
+    spinners.push({ group: g, barG, x, z, top, y: top + 0.85, len, speed: speedA * diffMult, angle: rand() * 6 });
   }
   function addBumperBall(x, z, top) {
     const m = new THREE.Mesh(ballGeo, mat(pal(colorI++), { rough: 0.35 }));
@@ -464,7 +628,7 @@ function buildCourse(roundIdx) {
     }
     gBall.position.set(cx, top + r, cz2);
     courseGroup.add(gBall);
-    rolling.push({ mesh: gBall, cx, x: cx, z: cz2, y: top + r, r, amp, speed: speedA, phase: rand() * 6, prevX: cx });
+    rolling.push({ mesh: gBall, cx, x: cx, z: cz2, y: top + r, r, amp, speed: speedA * diffMult, phase: rand() * 6, prevX: cx });
   }
   function addHammer(x, z, top, phase) {
     const pivotY = top + 3.4;
@@ -480,7 +644,7 @@ function buildCourse(roundIdx) {
     hammers.push({ pivot, armG, x, z, top, pivotY, phase, headPos: new THREE.Vector3() });
   }
   function addFanZone(cx, cz2, w, d, dirx, dirz, power) {
-    fans.push({ x: cx, z: cz2, w, d, dirx, dirz, power });
+    fans.push({ x: cx, z: cz2, w, d, dirx, dirz, power: power * diffMult });
     const prop = new THREE.Group();
     const base = new THREE.Mesh(boxGeo, mat(0x3742fa)); base.scale.set(1.6, 1.8, 1.6); prop.add(base);
     const ring = new THREE.Mesh(new THREE.TorusGeometry(0.85, 0.16, 8, 20), mat(0xf2f4f8));
@@ -584,6 +748,18 @@ function buildCourse(roundIdx) {
       zEdge = edge - 13.5;
       void e;
     },
+    waterslide() {
+      entry();
+      // Two descending slippery water-slide decks, then steps back up to race level.
+      plat(0, zEdge - 4.5, 11.5, 9, -0.7, 0x2f9df4, { water: true });
+      plat(0, zEdge - 13.5, 11.5, 9, -1.4, 0x54c8ff, { water: true });
+      addSpinner(0, zEdge - 13.5, -1.4, 1.6);
+      addBumperBall(-4.2, zEdge - 16, -1.4); addBumperBall(4.2, zEdge - 11, -1.4);
+      zEdge -= 18;
+      plat(0, zEdge - 1.8, 11, 3.6, -0.7, 0xffd23f);
+      plat(0, zEdge - 5.2, 12, 3.4, 0, 0xf2f4f8);
+      zEdge -= 6.9;
+    },
     stairs() {
       entry();
       plat(0, zEdge - 1.8, 11, 3.6, 0.55);
@@ -598,13 +774,7 @@ function buildCourse(roundIdx) {
     },
   };
 
-  const pool = ['stones', 'spinnerBridge', 'bumpers', 'moving', 'beams', 'fans', 'hammers', 'leap', 'stairs', 'doubleSpin'];
-  // Shuffle with seeded rand, take 6 sections (round 3 swaps two in)
-  const order = pool.slice().sort(() => rand() - 0.5);
-  const chosen = order.slice(0, roundIdx === 2 ? 7 : 6);
-  if (roundIdx === 2 && !chosen.includes('hammers')) chosen[chosen.length - 1] = 'hammers';
-  if (roundIdx === 2 && !chosen.includes('doubleSpin')) chosen[0] = 'doubleSpin';
-  for (const s of chosen) { sections[s](); }
+  for (const s of C.sections) { sections[s](); }
 
   // Finish runway + finish platform + arch
   plat(0, zEdge - 5, 14, 10, 0, 0xf2f4f8);
@@ -634,7 +804,7 @@ function buildCourse(roundIdx) {
   plat(0, 12, 0.001, 0.001, -60); plats.pop();
   courseGroup.remove(courseGroup.children[courseGroup.children.length - 1]);
 
-  course = { plats, spinners, hammers, bumpers, fans, rolling, finishZ, checkpoints, startZ: 12 };
+  course = { plats, spinners, hammers, bumpers, fans, rolling, finishZ, checkpoints, startZ: 12, diffMult, courseName: C.name, courseIdx };
   return course;
 }
 
@@ -697,8 +867,10 @@ function stepPlayer(p, desired, speed, dt, wantJump, wantDive) {
   const prevY = pos.y;
   const prevGround = p.groundPlat;
 
-  // Horizontal velocity approach
-  const accel = p.grounded ? 14 : 3.2;
+  // Horizontal velocity approach (water slides are slippery and fast)
+  const onWater = p.grounded && p.groundPlat && p.groundPlat.water;
+  const accel = onWater ? 2.4 : (p.grounded ? 14 : 3.2);
+  const spdMul = onWater ? 1.38 : 1;
   const k = Math.min(1, accel * dt);
   if (p.stun > 0) {
     // knocked: velocity decays, little control
@@ -709,8 +881,8 @@ function stepPlayer(p, desired, speed, dt, wantJump, wantDive) {
     p.vel.x += (desired.x * speed * 0.55 - p.vel.x) * Math.min(1, 3 * dt);
     p.vel.z += (desired.z * speed * 0.55 - p.vel.z) * Math.min(1, 3 * dt);
   } else {
-    p.vel.x += (desired.x * speed - p.vel.x) * k;
-    p.vel.z += (desired.z * speed - p.vel.z) * k;
+    p.vel.x += (desired.x * speed * spdMul - p.vel.x) * k;
+    p.vel.z += (desired.z * speed * spdMul - p.vel.z) * k;
   }
   if (wantDive && p.diveT <= 0 && p.stun <= 0) {
     const dir = (desired.x || desired.z) ? desired.clone() : new THREE.Vector3(Math.sin(p.facing), 0, Math.cos(p.facing));
@@ -1042,18 +1214,18 @@ function placeOnStart(list) {
   for (const p of players) if (!list.includes(p)) { p.active = false; p.group.visible = false; }
 }
 
-function startRound(idx) {
+function startRound(idx, courseIdx = 0) {
   roundIdx = idx;
-  buildCourse(idx);
+  buildCourse(idx, courseIdx);
   placeOnStart(participants);
   finishCount = 0; finishers = []; raceTime = 0; pendingEnd = null; rewarded = false;
   const R = ROUNDS[idx];
-  els.round.textContent = R.name;
+  els.round.textContent = `${R.name} · ${course.courseName}`;
   els.qual.textContent = `0/${R.qual}`;
   els.place.textContent = '—';
   els.bar.style.width = '0%';
   els.feed.innerHTML = '';
-  els.lobby.hidden = true; els.result.hidden = true; els.pauseMenu.hidden = true;
+  els.lobby.hidden = true; els.result.hidden = true; els.pauseMenu.hidden = true; els.courseSelect.hidden = true;
   els.hud.hidden = false;
   els.touch.hidden = !touchUsed;
   camYaw = 0; camPitch = 0.34; camDist = 9.5;
@@ -1066,8 +1238,44 @@ function startRound(idx) {
 function startTournament() {
   participants = players.slice();
   for (const p of players) p.crown.visible = false;
-  startRound(0);
+  roundIdx = 0;
+  showCourseSelect(0);
 }
+
+/* ============================== Course select ============================== */
+function renderCourseGrid() {
+  els.courseGrid.innerHTML = '';
+  const hex = n => '#' + n.toString(16).padStart(6, '0');
+  COURSES.forEach((c, i) => {
+    const btn = document.createElement('button');
+    btn.className = 'course-card';
+    btn.style.background = `linear-gradient(160deg, ${hex(c.palette[0])}, ${hex(c.palette[1])} 55%, ${hex(c.palette[2])})`;
+    const isWater = c.sections.includes('waterslide');
+    btn.innerHTML = `<span class="course-badge">${isWater ? '💦 WATER SLIDE' : '🏃 LAND'}</span>` +
+      `<span class="course-emoji">${c.emoji}</span>` +
+      `<span class="course-name">${escapeHtml(c.name)}</span>` +
+      `<span class="course-diff">${'★'.repeat(c.difficulty)}${'☆'.repeat(5 - c.difficulty)}</span>` +
+      `<span class="course-icons">${c.sections.map(s => SECTION_ICONS[s] || '').join(' ')}</span>`;
+    btn.addEventListener('click', () => chooseCourse(i));
+    els.courseGrid.appendChild(btn);
+  });
+}
+function showCourseSelect(round) {
+  const R = ROUNDS[round];
+  els.courseRoundLabel.textContent = round === ROUNDS.length - 1 ? `${R.name} — PICK THE FINAL COURSE!` : `${R.name} — PICK A COURSE`;
+  els.courseSubLabel.textContent = round === ROUNDS.length - 1
+    ? `${participants.length} legends · winner takes the crown 👑`
+    : `${participants.length} beans · top ${R.qual} qualify`;
+  els.lobby.hidden = true; els.result.hidden = true; els.hud.hidden = true; els.pauseMenu.hidden = true;
+  els.courseSelect.hidden = false;
+  sfx.click();
+}
+function chooseCourse(i) {
+  ac(); sfx.qualify();
+  startRound(roundIdx, i);
+}
+$('btn-course-random').addEventListener('click', () => chooseCourse(Math.floor(Math.random() * COURSES.length)));
+$('btn-course-back').addEventListener('click', () => { sfx.click(); gotoLobby(); });
 
 function onPlayerFinish(p) {
   // checkFinish() already recorded p in finishers[] and set p.place.
@@ -1219,10 +1427,20 @@ $('btn-sound').addEventListener('click', e => {
 $('btn-play').addEventListener('click', () => { ac(); sfx.click(); save.name = ($('name-input').value.trim() || 'You').slice(0, 12); persist(); createPlayers(); startTournament(); });
 $('btn-next').addEventListener('click', () => {
   sfx.click();
-  if (!pendingEnd) return;
-  participants = pendingEnd.qualified.slice();
-  // keep only qualified beans; order: player first not required
-  startRound(roundIdx + 1);
+  let qualified = pendingEnd && pendingEnd.qualified ? pendingEnd.qualified.slice() : null;
+  if (!qualified) {
+    // Fallback: recompute qualifiers from finishers + current ranking
+    const R = ROUNDS[roundIdx];
+    qualified = finishers.slice(0, R.qual);
+    for (const p of rankList()) {
+      if (qualified.length >= R.qual) break;
+      if (!qualified.includes(p)) qualified.push(p);
+    }
+  }
+  if (!qualified.length) return;
+  participants = qualified;
+  roundIdx += 1;
+  showCourseSelect(roundIdx);
 });
 $('btn-again').addEventListener('click', () => { sfx.click(); createPlayers(); startTournament(); });
 $('btn-lobby').addEventListener('click', () => { sfx.click(); gotoLobby(); });
@@ -1238,11 +1456,11 @@ $('name-input').addEventListener('change', e => {
 
 function gotoLobby() {
   state = 'lobby';
-  els.result.hidden = true; els.pauseMenu.hidden = true; els.hud.hidden = true;
+  els.result.hidden = true; els.pauseMenu.hidden = true; els.hud.hidden = true; els.courseSelect.hidden = true;
   els.touch.hidden = true;
   els.lobby.hidden = false; els.countdown.hidden = true;
   participants = players.slice();
-  buildCourse(0);
+  buildCourse(0, 0);
   placeOnStart(participants);
   for (const p of players) p.crown.visible = false;
   refreshCurrency(); renderSkins();
@@ -1258,7 +1476,8 @@ function renderSkins() {
     const btn = document.createElement('button');
     btn.className = 'skin-btn' + (sel ? ' selected' : '');
     const hex = n => '#' + n.toString(16).padStart(6, '0');
-    btn.innerHTML = `<span class="swatch" style="background:linear-gradient(180deg,${hex(sk.body)},${hex(sk.belly)})"></span><span>${owned ? sk.name : `🪙${sk.price}`}</span>`;
+    btn.innerHTML = `<span class="costume-emoji">${sk.emoji || '🫘'}</span><span>${owned ? sk.name : `🪙${sk.price}`}</span>`;
+    btn.title = sk.name + (owned ? '' : ` — 🪙${sk.price}`);
     btn.addEventListener('click', () => {
       ac();
       if (save.owned.includes(i)) {
@@ -1276,10 +1495,11 @@ function renderSkins() {
 function applySkinToPlayer() {
   const sk = SKINS[save.skin]; const p = me(); if (!p) return;
   p.mats.body.color.setHex(sk.body); p.mats.belly.color.setHex(sk.belly); p.mats.pants.color.setHex(sk.pants);
-  if (p.hat) { p.inner.remove(p.hat); }
-  p.hat = buildHat(SKIN_HATS[save.skin] || 0, sk.pants, sk.body);
-  p.hatSpin = p.hat.userData.spin;
-  p.inner.add(p.hat);
+  p.mats.body.metalness = sk.metal ?? 0; p.mats.body.roughness = sk.rough ?? 0.55;
+  if (p.costumeG) p.inner.remove(p.costumeG);
+  const costume = buildCostume(sk.look || 'classic', { body: sk.body, pants: sk.pants, belly: sk.belly });
+  p.costumeG = costume.group; p.hatSpin = costume.spin; p.cape = costume.cape;
+  p.inner.add(p.costumeG);
 }
 
 /* ============================== Per-frame updates ============================== */
@@ -1301,7 +1521,7 @@ function updateCourse(dt) {
     s.group.rotation.y = 0;
   }
   for (const h of course.hammers) {
-    const a = Math.sin(t * 1.9 + h.phase) * 0.95;
+    const a = Math.sin(t * 1.9 * (course.diffMult || 1) + h.phase) * 0.95;
     h.armG.rotation.z = a;
     const L = 2.8;
     h.headPos.set(h.x + Math.sin(a) * L, h.pivotY - Math.cos(a) * L, h.z);
@@ -1339,6 +1559,10 @@ function animateBean(p, dt, movingSpeed) {
   p.arms[1].rotation.x = -swing;
   p.arms[0].rotation.z = 0.25; p.arms[1].rotation.z = -0.25;
   if (p.hatSpin) p.hatSpin.rotation.y += dt * 16;
+  if (p.cape) {
+    const lift = p.diveT > 0 ? 0.85 : Math.min(0.5, hSpeed * 0.045);
+    p.cape.rotation.x = 0.12 + lift + Math.sin(elapsed * 9 + p.runPhase) * 0.07;
+  }
   if (p.punchT > 0) {
     p.punchT -= dt;
     p.arms[1].rotation.x = -1.9; p.arms[1].rotation.z = -0.1;
@@ -1464,14 +1688,23 @@ function frame() {
       }
       if (pendingEnd && state === 'racing') {
         pendingEnd.t -= dt;
-        if (pendingEnd.t <= 0) { endRound(pendingEnd.timeout ? 'timeout' : 'finish'); pendingEnd = null; }
+        if (pendingEnd.t <= 0) {
+          const wasTimeout = pendingEnd.timeout;
+          pendingEnd = null; // clear BEFORE endRound, which stores {qualified, champion} for the Next Race button
+          endRound(wasTimeout ? 'timeout' : 'finish');
+        }
       }
 
       // Player input
       const hi = humanInput();
       const p = me();
-      const wantJump = jumpQueued && state === 'racing' && !p.finished;
-      const wantDive = diveQueued && state === 'racing' && !p.finished;
+      // Space = jump. Press Space again while airborne = dive (jump -> dive combo).
+      // Shift also dives. Double-tapping Space on the ground therefore jumps then dives.
+      let wantJump = false, wantDive = false;
+      if (state === 'racing' && !p.finished) {
+        if (diveQueued) wantDive = true;
+        if (jumpQueued) { if (p.grounded) wantJump = true; else wantDive = true; }
+      }
       jumpQueued = false; diveQueued = false;
       if (emoteQueued) { emoteQueued = false; if (state === 'racing') { p.emoteT = 1.6; p.emoteType = Math.floor(Math.random() * 3); sfx.click(); } }
       if (shoveQueued) { shoveQueued = false; if (state === 'racing' && !p.finished && (p.shoveCd || 0) <= 0) doShove(p); }
@@ -1513,7 +1746,7 @@ function frame() {
         const hsp = Math.hypot(pl.vel.x, pl.vel.z);
         if (pl.grounded && hsp > 3 && pl.dustT <= 0 && (pl.isPlayer || pl.group.position.distanceTo(me().group.position) < 17)) {
           pl.dustT = 0.16;
-          spawnDust(pl.group.position, 1, 1.2, 0.9, 0xffffff, 0.55);
+          spawnDust(pl.group.position, 1, 1.2, 0.9, (pl.groundPlat && pl.groundPlat.water) ? 0x9fd4ff : 0xffffff, 0.55);
         }
         animateBean(pl, dt, 0);
       }
@@ -1605,15 +1838,17 @@ function frame() {
 /* ============================== Init ============================== */
 $('name-input').value = save.name || 'You';
 createPlayers();
-buildCourse(0);
+buildCourse(0, 0);
+renderCourseGrid();
 participants = players.slice();
 placeOnStart(participants);
 refreshCurrency();
 renderSkins();
 window.__stumbleReady = true;
 window.__stumbleDebug = () => ({
-  state, roundIdx, raceTime: +raceTime.toFixed(1), finishCount,
-  me: me() ? { z: +me().group.position.z.toFixed(1), y: +me().group.position.y.toFixed(1), place: me().place, finished: me().finished, cp: me().cpIdx } : null,
+  state, roundIdx, raceTime: +raceTime.toFixed(1), finishCount, parts: participants.length, qual: ROUNDS[roundIdx].qual,
+  me: me() ? { z: +me().group.position.z.toFixed(1), y: +me().group.position.y.toFixed(1), place: me().place, finished: me().finished, cp: me().cpIdx, diveT: +me().diveT.toFixed(2), grounded: me().grounded } : null,
+  course: course ? course.courseName : null,
   leader: participants.length ? (() => { const r = rankList(); return r[0] ? { name: r[0].name, z: +r[0].group.position.z.toFixed(1), place: r[0].place } : null; })() : null,
   finished: finishers.map(p => p.name),
   finishZ: course ? course.finishZ : null,
