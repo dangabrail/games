@@ -90,7 +90,7 @@
   </div>
 
   <div class="lobby-bottom">
-    <span class="pill">Version <span id="version">0.41.0</span></span>
+    <span class="pill">Version <span id="version">0.41.1</span></span>
     <span class="pill dim">Move WASD · Jump Space · Dive Shift · Camera drag</span>
   </div>
 </section>
@@ -102,7 +102,16 @@
     <h2 id="result-title">Qualified!</h2>
     <p id="result-sub"></p>
     <div id="result-rewards"></div>
-    <ol id="result-list"></ol>
+    <div id="boards">
+      <div class="board green-board" id="board-qualified">
+        <h3>✅ QUALIFIED</h3>
+        <ol id="list-qualified"></ol>
+      </div>
+      <div class="board red-board" id="board-eliminated">
+        <h3>❌ ELIMINATED</h3>
+        <ol id="list-eliminated"></ol>
+      </div>
+    </div>
     <div class="result-btns">
       <button id="btn-next" class="big-play small-play">NEXT RACE ›</button>
       <button id="btn-again" class="big-play small-play alt" hidden>PLAY AGAIN</button>

@@ -157,8 +157,27 @@ body { font-family: "Arial Rounded MT Bold", system-ui, -apple-system, "Segoe UI
 #result-emoji { font-size: 3.4rem; }
 #result-sub { margin: 0 0 8px; font-weight: 700; }
 #result-rewards { font-weight: 900; color: #7bf1a8; min-height: 1.2em; margin-bottom: 8px; }
-#result-list { text-align: left; margin: 0 auto 16px; max-width: 300px; line-height: 1.7; font-weight: 700; padding-left: 34px; }
-#result-list li.me { color: #ffd23f; }
+#boards { display: flex; gap: 12px; justify-content: center; margin: 0 0 16px; }
+.board {
+  flex: 1 1 0; min-width: 0; border-radius: 14px; padding: 10px 12px;
+  border: 3px solid #fff; box-shadow: 0 6px 0 rgba(0,0,0,.35);
+  max-height: 230px; overflow: auto;
+}
+.board h3 { margin: 0 0 8px; font-size: 1rem; text-shadow: 0 2px 0 rgba(0,0,0,.4); }
+.board ol { text-align: left; margin: 0; padding-left: 26px; line-height: 1.65; font-weight: 700; font-size: .92rem; }
+.board li.me { color: #ffd23f; }
+.green-board { background: linear-gradient(180deg,#2fbf71,#12805c); }
+.green-board.celebrate { animation: board-bounce .5s ease-in-out 3; }
+@keyframes board-bounce { 50% { transform: scale(1.05) rotate(-1deg); } }
+.red-board {
+  background: linear-gradient(180deg,#e8344b,#9d1028);
+  transition: transform .85s cubic-bezier(.55,-0.1,.8,.45), opacity .85s ease-in;
+}
+.red-board.fallen { transform: translateY(300px) rotate(16deg); opacity: 0; pointer-events: none; }
+@media (max-width: 560px) {
+  #boards { flex-direction: column; }
+  .board { max-height: 150px; }
+}
 .result-btns { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; align-items: center; }
 .ghost-btn {
   font: inherit; font-weight: 900; cursor: pointer; color: #fff;

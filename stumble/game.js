@@ -56,6 +56,61 @@ const sfx = {
   lose() { [392, 330, 262, 196].forEach((f, i) => tone(f, f, 0.2, 'triangle', 0.11, i * 0.14)); },
 };
 
+/* ============================== Dance music (original funk loop) ============================== */
+let danceTimer = null, danceGain = null, danceStep = 0, danceNextT = 0, noiseBuf = null;
+function ensureNoise(c) {
+  if (noiseBuf) return noiseBuf;
+  const len = Math.floor(c.sampleRate * 0.5);
+  noiseBuf = c.createBuffer(1, len, c.sampleRate);
+  const d = noiseBuf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+  return noiseBuf;
+}
+function startDanceMusic() {
+  if (danceTimer) return;
+  const c = ac(); if (!c) return;
+  ensureNoise(c);
+  danceGain = c.createGain(); danceGain.gain.value = soundOn ? 0.5 : 0; danceGain.connect(c.destination);
+  danceStep = 0; danceNextT = c.currentTime + 0.08;
+  const spb = 60 / 112 / 4; // 16th notes @112bpm
+  const bassSeq = [0, -1, 0, -1, 12, -1, 0, -1, 0, -1, 0, -1, 10, -1, 12, 7];
+  const leadSeq = [12, -1, -1, 15, -1, -1, 19, -1, 15, -1, 12, -1, 15, -1, 10, -1];
+  const baseFreq = 55; // A1
+  function envOsc(freq, t, dur, type, vol, glideTo) {
+    const o = c.createOscillator(), g = c.createGain();
+    o.type = type; o.frequency.setValueAtTime(freq, t);
+    if (glideTo) o.frequency.exponentialRampToValueAtTime(Math.max(20, glideTo), t + dur);
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(g).connect(danceGain); o.start(t); o.stop(t + dur + 0.03);
+  }
+  function noiseHit(t, dur, vol, rate) {
+    const src = c.createBufferSource(); src.buffer = noiseBuf; src.playbackRate.value = rate || 1;
+    const g = c.createGain();
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    src.connect(g).connect(danceGain); src.start(t, Math.random() * 0.2); src.stop(t + dur + 0.03);
+  }
+  function schedule() {
+    if (danceGain) danceGain.gain.value = soundOn ? 0.5 : 0;
+    while (danceNextT < c.currentTime + 0.3) {
+      const s = danceStep % 16, t = danceNextT;
+      const b = bassSeq[s];
+      if (b >= 0) envOsc(baseFreq * Math.pow(2, b / 12), t, spb * 0.95, 'sawtooth', 0.16);
+      if (s % 4 === 0) envOsc(150, t, 0.12, 'sine', 0.5, 42); // kick
+      if (s === 4 || s === 12) { noiseHit(t, 0.13, 0.2, 0.9); envOsc(190, t, 0.08, 'triangle', 0.12); } // snare
+      if (s % 4 === 2) noiseHit(t, 0.04, 0.07, 2.2); // offbeat hat
+      if (s % 8 === 6) noiseHit(t, 0.07, 0.05, 2.6); // extra hat tick
+      const ld = leadSeq[s];
+      if (ld >= 0 && Math.floor(danceStep / 16) % 2 === 1) envOsc(baseFreq * 4 * Math.pow(2, ld / 12), t, spb * 1.6, 'triangle', 0.07);
+      danceNextT += spb; danceStep++;
+    }
+  }
+  danceTimer = setInterval(schedule, 90);
+}
+function stopDanceMusic() {
+  if (danceTimer) { clearInterval(danceTimer); danceTimer = null; }
+  if (danceGain) { try { danceGain.disconnect(); } catch (e) {} danceGain = null; }
+}
+
 /* ============================== DOM ============================== */
 const $ = id => document.getElementById(id);
 const els = {
@@ -64,7 +119,8 @@ const els = {
   bar: $('progress-bar'), banner: $('position-banner'), countdown: $('countdown'), toast: $('toast'),
   coins: $('cur-coins'), gems: $('cur-gems'), trophies: $('cur-trophies'),
   rEmoji: $('result-emoji'), rTitle: $('result-title'), rSub: $('result-sub'),
-  rRewards: $('result-rewards'), rList: $('result-list'),
+  rRewards: $('result-rewards'), listQualified: $('list-qualified'), listEliminated: $('list-eliminated'),
+  boardRed: $('board-eliminated'), boardGreen: $('board-qualified'),
   btnNext: $('btn-next'), btnAgain: $('btn-again'), touch: $('touch'), feed: $('feed'),
   courseSelect: $('course-select'), courseGrid: $('course-grid'),
   courseRoundLabel: $('course-round-label'), courseSubLabel: $('course-sub-label'),
@@ -1402,6 +1458,7 @@ function startRound(idx, courseIdx = 0) {
   els.hud.hidden = false;
   els.touch.hidden = !touchUsed;
   camYaw = 0; camPitch = 0.34; camDist = 9.5;
+  stopDanceMusic();
   state = 'countdown'; countdownT = 3.6;
   els.countdown.hidden = false; els.countdown.textContent = '3';
   sfx.count();
@@ -1449,11 +1506,15 @@ function captureCourseThumbs() {
   return thumbs;
 }
 
+let courseCards = []; // index-aligned with COURSES
 function renderCourseGrid() {
   els.courseGrid.innerHTML = '';
+  courseCards = [];
   COURSES.forEach((c, i) => {
     const card = document.createElement('div');
     card.className = 'course-card';
+    card.dataset.courseIdx = i;
+    courseCards.push(card);
     const isWater = c.sections.includes('waterslide');
     const thumb = COURSE_THUMBS[i];
     card.innerHTML = `<span class="course-badge">${isWater ? '💦 WATER SLIDE' : '🏃 LAND'}</span>` +
@@ -1502,30 +1563,39 @@ function showCourseSelect(round) {
 
   // Roulette: a highlight spins around all the course pictures, slows down,
   // and lands on a random course. The player doesn't choose.
+  // The picture ORDER is reshuffled every spin and the spin direction is
+  // random, so the winner can land anywhere — top row, middle, or bottom —
+  // instead of the highlight always creeping through the same area.
   const token = ++rouletteToken;
   clearRoulette();
-  const cards = Array.from(els.courseGrid.children);
-  cards.forEach(c => c.classList.remove('roulette-hot', 'roulette-winner'));
   const n = COURSES.length;
-  const target = drawCourse(); // shuffled bag — never the same course twice in a row
-  let cur = Math.floor(Math.random() * n);
-  const delta = ((target - cur) % n + n) % n;
-  const totalSteps = n * 2 + delta; // final landed step must be `target`
+  const order = courseCards.slice();
+  for (let i = order.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    const t = order[i]; order[i] = order[j]; order[j] = t;
+  }
+  order.forEach(el => { el.classList.remove('roulette-hot', 'roulette-winner'); els.courseGrid.appendChild(el); });
+  const targetCourse = drawCourse(); // shuffled bag — never the same course twice in a row
+  const targetPos = order.findIndex(el => +el.dataset.courseIdx === targetCourse);
+  const dir = Math.random() < 0.5 ? 1 : -1;
+  let curPos = Math.floor(Math.random() * n);
+  const delta = dir > 0 ? ((targetPos - curPos) % n + n) % n : ((curPos - targetPos) % n + n) % n;
+  const totalSteps = n * 2 + delta; // final landed step must be the target position
   let step = 0;
   const tick = () => {
     if (token !== rouletteToken) return;
-    cards.forEach((c, i) => c.classList.toggle('roulette-hot', i === cur));
+    order.forEach((c, i) => c.classList.toggle('roulette-hot', i === curPos));
     if (step % 3 === 0) tone(520 + step * 9, 520 + step * 9, 0.05, 'square', 0.045);
     step++;
     if (step > totalSteps) {
-      cards.forEach(c => c.classList.remove('roulette-hot'));
-      cards[target].classList.add('roulette-winner');
-      els.courseSubLabel.textContent = `🎲 ${COURSES[target].name} — get ready!`;
+      order.forEach(c => c.classList.remove('roulette-hot'));
+      order[targetPos].classList.add('roulette-winner');
+      els.courseSubLabel.textContent = `🎲 ${COURSES[targetCourse].name} — get ready!`;
       sfx.qualify();
-      rouletteTimers.push(setTimeout(() => { if (token === rouletteToken) chooseCourse(target); }, 1150));
+      rouletteTimers.push(setTimeout(() => { if (token === rouletteToken) chooseCourse(targetCourse); }, 1150));
       return;
     }
-    cur = (cur + 1) % n;
+    curPos = (curPos + dir + n) % n;
     const prog = step / totalSteps;
     const delay = 55 + Math.pow(prog, 2.2) * 340; // spin fast, then decelerate
     rouletteTimers.push(setTimeout(tick, delay));
@@ -1583,13 +1653,20 @@ function endRound(kind) {
     burstConfettiDesktop();
   }
 
-  // Fill result list: finishers first, then qualified fillers
-  const showList = ranked.slice(0, Math.min(isFinal ? 8 : R.qual, ranked.length));
-  els.rList.innerHTML = showList.map(p => {
+  // Boards: qualified beans go on the green board, everyone else on the red board.
+  const fmtRow = p => {
     const medal = p.place === 1 ? '👑 ' : '';
     const cls = p.isPlayer ? ' class="me"' : '';
     return `<li${cls}>${medal}${escapeHtml(p.name)}${p.finished ? ` — #${p.place}` : ''}</li>`;
-  }).join('');
+  };
+  els.listQualified.innerHTML = qualified.map(fmtRow).join('');
+  const eliminated = ranked.filter(p => !qualified.includes(p));
+  els.listEliminated.innerHTML = eliminated.map(fmtRow).join('') || '<li>—</li>';
+  els.boardRed.classList.remove('fallen');
+  els.boardGreen.classList.remove('celebrate');
+  const showNextBtn = !isFinal && playerIn;
+  const showAgainBtn = isFinal || !playerIn;
+  els.btnNext.hidden = true; els.btnAgain.hidden = true; // revealed once the red board falls
 
   if (isFinal) {
     if (me() === champion) {
@@ -1601,22 +1678,38 @@ function endRound(kind) {
       els.rTitle.textContent = 'So close!';
       els.rSub.textContent = `${escapeHtml(champion.name)} took the crown. You placed #${playerPlace}.`;
     }
-    els.btnNext.hidden = true; els.btnAgain.hidden = false;
   } else if (playerIn) {
     els.rEmoji.textContent = me().finished && me().place <= 3 ? '🏆' : '✅';
     els.rTitle.textContent = 'Qualified!';
     els.rSub.textContent = `You placed #${playerPlace}. ${qualified.length - 1} other beans join you in Round ${roundIdx + 2}.`;
-    els.btnNext.hidden = false; els.btnAgain.hidden = true;
     els.btnNext.textContent = roundIdx === 1 ? 'TO THE FINAL ›' : 'NEXT RACE ›';
   } else {
     els.rEmoji.textContent = '😵';
     els.rTitle.textContent = 'Eliminated!';
     els.rSub.textContent = `Top ${R.qual} qualified — you were #${playerPlace}. Run it back!`;
-    els.btnNext.hidden = true; els.btnAgain.hidden = false;
   }
   els.rRewards.textContent = rewardTxt;
   pendingEnd = { qualified, champion };
-  setTimeout(() => { if (state === 'roundEnd') els.result.hidden = false; }, kind === 'timeout' ? 400 : 900);
+  setTimeout(() => {
+    if (state !== 'roundEnd') return;
+    els.result.hidden = false;
+    if (playerIn) {
+      // Qualified beans do the victory dance to an original funk loop
+      els.boardGreen.classList.add('celebrate');
+      for (const p of qualified) if (p.active) { p.emoteType = 1; p.emoteT = 30; }
+      startDanceMusic();
+    }
+    // The red board falls away, then you're promoted onward.
+    setTimeout(() => {
+      if (state !== 'roundEnd') return;
+      els.boardRed.classList.add('fallen');
+      setTimeout(() => {
+        if (state !== 'roundEnd') return;
+        els.btnNext.hidden = !showNextBtn;
+        els.btnAgain.hidden = !showAgainBtn;
+      }, 950);
+    }, 1700);
+  }, kind === 'timeout' ? 400 : 900);
 }
 
 function escapeHtml(s) {
@@ -1718,6 +1811,7 @@ $('name-input').addEventListener('change', e => {
 });
 
 function gotoLobby() {
+  stopDanceMusic();
   rouletteToken++; clearRoulette();
   state = 'lobby';
   els.result.hidden = true; els.pauseMenu.hidden = true; els.hud.hidden = true; els.courseSelect.hidden = true;
@@ -2038,6 +2132,9 @@ function frame() {
         if (pl.grounded && hsp > 3 && pl.dustT <= 0 && (pl.isPlayer || pl.group.position.distanceTo(me().group.position) < 17)) {
           pl.dustT = 0.16;
           spawnDust(pl.group.position, 1, 1.2, 0.9, (pl.groundPlat && pl.groundPlat.water) ? 0x9fd4ff : 0xffffff, 0.55);
+        }
+        if (state === 'roundEnd' && pendingEnd && pendingEnd.qualified && pendingEnd.qualified.includes(pl)) {
+          pl.emoteType = 1; pl.emoteT = Math.max(pl.emoteT, 0.6); // keep the victory dance going
         }
         animateBean(pl, dt, 0);
       }
